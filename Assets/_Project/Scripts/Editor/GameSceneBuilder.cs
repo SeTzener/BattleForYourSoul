@@ -70,7 +70,6 @@ namespace BattleForYourSoul.EditorTools
         private const string SpearSpritePath = "Assets/_Project/Art/Items/Superpower_Spear.png";
         private const string BowSpritePath = "Assets/_Project/Art/Items/Superpower_Bow.png";
         private const string FistsSpritePath = "Assets/_Project/Art/Items/Superpower_Fists.png";
-        private const string PunchFramePath = "Assets/_Project/Art/Animation/Anim_Punch_0.png";
         private const string UpgradeIconSpritePath = "Assets/_Project/Art/UI/Upgrade_Icon.png";
         private const string DoorClosedSpritePath = "Assets/_Project/Art/Environment/Door_Closed.png";
         private const string DoorOpenSpritePath = "Assets/_Project/Art/Environment/Door_Open.png";
@@ -993,8 +992,8 @@ namespace BattleForYourSoul.EditorTools
         {
             EnsureFolder(UpgradesFolder);
             Sprite icon = LoadSprite(UpgradeIconSpritePath);
-            SuperpowerDefinition[] bow = superpowerFilter(superpowers, 2);
-            SuperpowerDefinition[] strength = superpowerFilter(superpowers, superstrengthIndex);
+            SuperpowerDefinition[] bow = FilterSuperpower(superpowers, 2);
+            SuperpowerDefinition[] strength = FilterSuperpower(superpowers, superstrengthIndex);
 
             var upgrades = new[]
             {
@@ -1018,13 +1017,13 @@ namespace BattleForYourSoul.EditorTools
                 EnsureUpgrade("Upgrade_Bow_Ricochet", "bow-ricochet", "Ricochet", "Arrows bounce to one more target.", new Color32(252, 200, 120, 255), icon, upgradesCategory, UpgradeStat.RicochetBounces, 1f, bow),
                 EnsureUpgrade("Upgrade_Bow_Impact", "bow-impact", "Explosive Tip", "Hits burst in a small area.", new Color32(248, 148, 104, 255), icon, upgradesCategory, UpgradeStat.ImpactRadius, 0.35f, bow),
 
-                EnsureUpgrade("Upgrade_Sword_Reach", "sword-reach", "Longer Slash", "Sword attacks reach half a block further.", new Color32(212, 172, 236, 255), icon, vitality, UpgradeStat.RangeFlat, 0.5f, superpowerFilter(superpowers,0)),
-                EnsureUpgrade("Upgrade_Sword_Impact", "sword-impact", "Impact Wave", "Sword hits leave a small area of impact.", new Color32(228, 144, 220, 255), icon, vitality, UpgradeStat.ImpactRadius, 0.3f, superpowerFilter(superpowers,0)),
-                EnsureUpgrade("Upgrade_Sword_Edge", "sword-edge", "Keen Edge", "Sword attacks deal one more damage.", new Color32(238, 196, 248, 255), icon, vitality, UpgradeStat.DamageFlat, 1f, superpowerFilter(superpowers,0)),
+                EnsureUpgrade("Upgrade_Sword_Reach", "sword-reach", "Longer Slash", "Sword attacks reach half a block further.", new Color32(212, 172, 236, 255), icon, vitality, UpgradeStat.RangeFlat, 0.5f, FilterSuperpower(superpowers,0)),
+                EnsureUpgrade("Upgrade_Sword_Impact", "sword-impact", "Impact Wave", "Sword hits leave a small area of impact.", new Color32(228, 144, 220, 255), icon, vitality, UpgradeStat.ImpactRadius, 0.3f, FilterSuperpower(superpowers,0)),
+                EnsureUpgrade("Upgrade_Sword_Edge", "sword-edge", "Keen Edge", "Sword attacks deal one more damage.", new Color32(238, 196, 248, 255), icon, vitality, UpgradeStat.DamageFlat, 1f, FilterSuperpower(superpowers,0)),
 
-                EnsureUpgrade("Upgrade_Spear_Reach", "spear-reach", "Long Reach", "Spear attacks reach half a block further.", new Color32(132, 236, 176, 255), icon, mobility, UpgradeStat.RangeFlat, 0.5f, superpowerFilter(superpowers,1)),
-                EnsureUpgrade("Upgrade_Spear_Broadhead", "spear-broadhead", "Broadhead", "Spear attacks deal 20% more damage.", new Color32(160, 244, 196, 255), icon, mobility, UpgradeStat.DamagePercent, 20f, superpowerFilter(superpowers,1)),
-                EnsureUpgrade("Upgrade_Spear_Quick", "spear-quick", "Quick Thrust", "Spear attacks recover 15% faster.", new Color32(184, 248, 212, 255), icon, mobility, UpgradeStat.FireRatePercent, 15f, superpowerFilter(superpowers,1)),
+                EnsureUpgrade("Upgrade_Spear_Reach", "spear-reach", "Long Reach", "Spear attacks reach half a block further.", new Color32(132, 236, 176, 255), icon, mobility, UpgradeStat.RangeFlat, 0.5f, FilterSuperpower(superpowers,1)),
+                EnsureUpgrade("Upgrade_Spear_Broadhead", "spear-broadhead", "Broadhead", "Spear attacks deal 20% more damage.", new Color32(160, 244, 196, 255), icon, mobility, UpgradeStat.DamagePercent, 20f, FilterSuperpower(superpowers,1)),
+                EnsureUpgrade("Upgrade_Spear_Quick", "spear-quick", "Quick Thrust", "Spear attacks recover 15% faster.", new Color32(184, 248, 212, 255), icon, mobility, UpgradeStat.FireRatePercent, 15f, FilterSuperpower(superpowers,1)),
 
                 // Superstrength level-up cards: repeatable, filtered to this superpower.
                 EnsureUpgrade("Upgrade_Strength", "strength", "Strength", "Punches deal one more damage.", new Color32(240, 132, 96, 255), icon, vitality, UpgradeStat.Strength, 1f, strength),
@@ -1128,7 +1127,7 @@ namespace BattleForYourSoul.EditorTools
             return upgrades;
         }
 
-        private static SuperpowerDefinition[] superpowerFilter(SuperpowerDefinition[] superpowers, int index)
+        private static SuperpowerDefinition[] FilterSuperpower(SuperpowerDefinition[] superpowers, int index)
         {
             return superpowers != null && index < superpowers.Length ? new[] { superpowers[index] } : new SuperpowerDefinition[0];
         }
@@ -1290,7 +1289,7 @@ namespace BattleForYourSoul.EditorTools
             UpgradeCategoryDefinition category,
             UpgradeStat stat,
             float value,
-            SuperpowerDefinition[] superpowerFilter)
+            SuperpowerDefinition[] filters)
         {
             string path = $"{UpgradesFolder}/{fileName}.asset";
             var (upgrade, created) = EnsureAsset<UpgradeDefinition>(path);
@@ -1300,9 +1299,9 @@ namespace BattleForYourSoul.EditorTools
 
             if (!created)
             {
-                if (superpowerFilter != null && superpowerFilter.Length > 0)
+                if (filters != null && filters.Length > 0)
                 {
-                    SeedArrayIfEmpty(upgrade, "superpowerFilter", superpowerFilter);
+                    SeedArrayIfEmpty(upgrade, "superpowerFilter", filters);
                 }
 
                 return upgrade;
@@ -1323,7 +1322,7 @@ namespace BattleForYourSoul.EditorTools
 
             // Use the SerializedObject already open: a separate SerializedObject here would be
             // overwritten when the pending modifiers above are applied.
-            SetObjectArray(serialized.FindProperty("superpowerFilter"), superpowerFilter ?? new SuperpowerDefinition[0]);
+            SetObjectArray(serialized.FindProperty("superpowerFilter"), filters ?? new SuperpowerDefinition[0]);
 
             serialized.ApplyModifiedPropertiesWithoutUndo();
             EditorUtility.SetDirty(upgrade);
@@ -2501,13 +2500,29 @@ namespace BattleForYourSoul.EditorTools
             SetSerializedArray(director, "doors", doors);
         }
 
-        private static void SetSerializedInt(Object target, string propertyName, int value)
+        /// <summary>
+        /// Opens a serialized object and resolves a property, logging one consistent error when the
+        /// builder's field name no longer matches the component. Returns null so callers can bail out.
+        /// </summary>
+        private static SerializedProperty FindSerializedProperty(
+            Object target, string propertyName, out SerializedObject serialized)
         {
-            var serialized = new SerializedObject(target);
+            serialized = new SerializedObject(target);
             SerializedProperty property = serialized.FindProperty(propertyName);
             if (property == null)
             {
                 Debug.LogError($"[GameSceneBuilder] No serialized property '{propertyName}' on {target.GetType().Name}.");
+            }
+
+            return property;
+        }
+
+        private static void SetSerializedInt(Object target, string propertyName, int value)
+        {
+            SerializedObject serialized;
+            SerializedProperty property = FindSerializedProperty(target, propertyName, out serialized);
+            if (property == null)
+            {
                 return;
             }
 
@@ -2517,11 +2532,10 @@ namespace BattleForYourSoul.EditorTools
 
         private static void SetSerializedString(Object target, string propertyName, string value)
         {
-            var serialized = new SerializedObject(target);
-            SerializedProperty property = serialized.FindProperty(propertyName);
+            SerializedObject serialized;
+            SerializedProperty property = FindSerializedProperty(target, propertyName, out serialized);
             if (property == null)
             {
-                Debug.LogError($"[GameSceneBuilder] No serialized property '{propertyName}' on {target.GetType().Name}.");
                 return;
             }
 
@@ -2529,27 +2543,12 @@ namespace BattleForYourSoul.EditorTools
             serialized.ApplyModifiedPropertiesWithoutUndo();
         }
 
-        private static void SetSerializedBool(Object target, string propertyName, bool value)
-        {
-            var serialized = new SerializedObject(target);
-            SerializedProperty property = serialized.FindProperty(propertyName);
-            if (property == null)
-            {
-                Debug.LogError($"[GameSceneBuilder] No serialized property '{propertyName}' on {target.GetType().Name}.");
-                return;
-            }
-
-            property.boolValue = value;
-            serialized.ApplyModifiedPropertiesWithoutUndo();
-        }
-
         private static void AppendMissingReferences(Object target, string propertyName, Object[] values)
         {
-            var serialized = new SerializedObject(target);
-            SerializedProperty property = serialized.FindProperty(propertyName);
+            SerializedObject serialized;
+            SerializedProperty property = FindSerializedProperty(target, propertyName, out serialized);
             if (property == null)
             {
-                Debug.LogError($"[GameSceneBuilder] No serialized property '{propertyName}' on {target.GetType().Name}.");
                 return;
             }
 
@@ -2591,11 +2590,10 @@ namespace BattleForYourSoul.EditorTools
 
         private static void SetSerializedReference(Object target, string propertyName, Object value)
         {
-            var serialized = new SerializedObject(target);
-            SerializedProperty property = serialized.FindProperty(propertyName);
+            SerializedObject serialized;
+            SerializedProperty property = FindSerializedProperty(target, propertyName, out serialized);
             if (property == null)
             {
-                Debug.LogError($"[GameSceneBuilder] No serialized property '{propertyName}' on {target.GetType().Name}.");
                 return;
             }
 
@@ -2609,11 +2607,10 @@ namespace BattleForYourSoul.EditorTools
         /// </summary>
         private static void SeedReferenceIfMissing(Object target, string propertyName, Object value)
         {
-            var serialized = new SerializedObject(target);
-            SerializedProperty property = serialized.FindProperty(propertyName);
+            SerializedObject serialized;
+            SerializedProperty property = FindSerializedProperty(target, propertyName, out serialized);
             if (property == null)
             {
-                Debug.LogError($"[GameSceneBuilder] No serialized property '{propertyName}' on {target.GetType().Name}.");
                 return;
             }
 
@@ -2685,13 +2682,15 @@ namespace BattleForYourSoul.EditorTools
                 changed = true;
             }
 
-            if (Mathf.Approximately(sizeProp.floatValue, 1.4f) && !Mathf.Approximately(size, 1.4f))
+            if (Mathf.Approximately(sizeProp.floatValue, SuperpowerActionDefinition.DefaultHitVfxSize) &&
+                !Mathf.Approximately(size, SuperpowerActionDefinition.DefaultHitVfxSize))
             {
                 sizeProp.floatValue = size;
                 changed = true;
             }
 
-            if (Mathf.Approximately(durationProp.floatValue, 0.22f) && !Mathf.Approximately(duration, 0.22f))
+            if (Mathf.Approximately(durationProp.floatValue, SuperpowerActionDefinition.DefaultHitVfxDuration) &&
+                !Mathf.Approximately(duration, SuperpowerActionDefinition.DefaultHitVfxDuration))
             {
                 durationProp.floatValue = duration;
                 changed = true;
@@ -2715,11 +2714,10 @@ namespace BattleForYourSoul.EditorTools
 
         private static void SeedArrayIfEmpty(Object target, string propertyName, Object[] values)
         {
-            var serialized = new SerializedObject(target);
-            SerializedProperty property = serialized.FindProperty(propertyName);
+            SerializedObject serialized;
+            SerializedProperty property = FindSerializedProperty(target, propertyName, out serialized);
             if (property == null)
             {
-                Debug.LogError($"[GameSceneBuilder] No serialized property '{propertyName}' on {target.GetType().Name}.");
                 return;
             }
 
@@ -2741,11 +2739,10 @@ namespace BattleForYourSoul.EditorTools
 
         private static void SetSerializedFloat(Object target, string propertyName, float value)
         {
-            var serialized = new SerializedObject(target);
-            SerializedProperty property = serialized.FindProperty(propertyName);
+            SerializedObject serialized;
+            SerializedProperty property = FindSerializedProperty(target, propertyName, out serialized);
             if (property == null)
             {
-                Debug.LogError($"[GameSceneBuilder] No serialized property '{propertyName}' on {target.GetType().Name}.");
                 return;
             }
 
@@ -2755,11 +2752,10 @@ namespace BattleForYourSoul.EditorTools
 
         private static void SetSerializedArray(Object target, string propertyName, Object[] values)
         {
-            var serialized = new SerializedObject(target);
-            SerializedProperty property = serialized.FindProperty(propertyName);
+            SerializedObject serialized;
+            SerializedProperty property = FindSerializedProperty(target, propertyName, out serialized);
             if (property == null)
             {
-                Debug.LogError($"[GameSceneBuilder] No serialized property '{propertyName}' on {target.GetType().Name}.");
                 return;
             }
 

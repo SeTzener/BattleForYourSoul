@@ -43,6 +43,13 @@ namespace BattleForYourSoul.Superpowers
     [CreateAssetMenu(menuName = "BattleForYourSoul/Superpower Action", fileName = "SuperpowerAction")]
     public sealed class SuperpowerActionDefinition : ScriptableObject
     {
+        /// <summary>
+        /// Factory defaults for the hit-VFX fields. The scene builder uses these to tell an untouched
+        /// field apart from a designer's tuning, so both sides must stay in sync.
+        /// </summary>
+        public const float DefaultHitVfxSize = 1.4f;
+        public const float DefaultHitVfxDuration = 0.22f;
+
         [Header("Identity")]
         [SerializeField] private string displayName = "Attack";
 
@@ -102,9 +109,9 @@ namespace BattleForYourSoul.Superpowers
         [SerializeField] private Color hitVfxColor = Color.white;
 
         [Tooltip("World-space size of the effect sprite.")]
-        [SerializeField, Min(0.1f)] private float hitVfxSize = 1.4f;
+        [SerializeField, Min(0.1f)] private float hitVfxSize = DefaultHitVfxSize;
 
-        [SerializeField, Min(0.01f)] private float hitVfxDuration = 0.22f;
+        [SerializeField, Min(0.01f)] private float hitVfxDuration = DefaultHitVfxDuration;
 
         [Tooltip("Degrees swept across the effect lifetime. Give a slash motion; leave a thrust straight.")]
         [SerializeField] private float hitVfxSweep;

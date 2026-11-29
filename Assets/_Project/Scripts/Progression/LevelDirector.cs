@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
-using BattleForYourSoul.Combat;
 using BattleForYourSoul.Core;
 using BattleForYourSoul.Enemies;
 using BattleForYourSoul.Player;
