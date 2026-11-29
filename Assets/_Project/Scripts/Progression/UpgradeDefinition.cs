@@ -182,20 +182,7 @@ namespace BattleForYourSoul.Progression
 
         public bool HasOverrideFor(SuperpowerDefinition superpower)
         {
-            if (superpowerFilter == null || superpowerFilter.Length == 0)
-            {
-                return primaryOverride != null || specialOverride != null;
-            }
-
-            for (int i = 0; i < superpowerFilter.Length; i++)
-            {
-                if (superpowerFilter[i] == superpower)
-                {
-                    return primaryOverride != null || specialOverride != null;
-                }
-            }
-
-            return false;
+            return AppliesTo(superpower) && (primaryOverride != null || specialOverride != null);
         }
     }
 }

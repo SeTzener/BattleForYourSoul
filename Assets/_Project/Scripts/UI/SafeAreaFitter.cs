@@ -11,13 +11,13 @@ namespace BattleForYourSoul.UI
     [RequireComponent(typeof(RectTransform))]
     public sealed class SafeAreaFitter : MonoBehaviour
     {
-        private RectTransform rectTransform;
-        private Rect appliedSafeArea;
-        private Vector2Int appliedScreenSize;
+        private RectTransform _rectTransform;
+        private Rect _appliedSafeArea;
+        private Vector2Int _appliedScreenSize;
 
         private void Awake()
         {
-            rectTransform = GetComponent<RectTransform>();
+            _rectTransform = GetComponent<RectTransform>();
             Apply();
         }
 
@@ -31,21 +31,21 @@ namespace BattleForYourSoul.UI
         {
             var screenSize = new Vector2Int(Screen.width, Screen.height);
             Rect safeArea = Screen.safeArea;
-            if (screenSize == appliedScreenSize && safeArea == appliedSafeArea)
+            if (screenSize == _appliedScreenSize && safeArea == _appliedSafeArea)
                 return;
 
-            appliedScreenSize = screenSize;
-            appliedSafeArea = safeArea;
+            _appliedScreenSize = screenSize;
+            _appliedSafeArea = safeArea;
 
             if (screenSize.x <= 0 || screenSize.y <= 0)
                 return;
 
             // Normalized anchors map the safe rectangle onto the canvas root rect, which is what
             // CanvasScaler uses for ScaleWithScreenSize.
-            rectTransform.anchorMin = new Vector2(safeArea.xMin / screenSize.x, safeArea.yMin / screenSize.y);
-            rectTransform.anchorMax = new Vector2(safeArea.xMax / screenSize.x, safeArea.yMax / screenSize.y);
-            rectTransform.offsetMin = Vector2.zero;
-            rectTransform.offsetMax = Vector2.zero;
+            _rectTransform.anchorMin = new Vector2(safeArea.xMin / screenSize.x, safeArea.yMin / screenSize.y);
+            _rectTransform.anchorMax = new Vector2(safeArea.xMax / screenSize.x, safeArea.yMax / screenSize.y);
+            _rectTransform.offsetMin = Vector2.zero;
+            _rectTransform.offsetMax = Vector2.zero;
         }
     }
 }

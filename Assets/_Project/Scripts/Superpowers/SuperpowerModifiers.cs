@@ -1,5 +1,3 @@
-using UnityEngine;
-
 namespace BattleForYourSoul.Superpowers
 {
     /// <summary>

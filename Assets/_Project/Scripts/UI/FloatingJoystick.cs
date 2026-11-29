@@ -32,8 +32,8 @@ namespace BattleForYourSoul.UI
             set => m_ControlPath = value;
         }
 
-        private int activePointerId = int.MinValue;
-        private Vector2 startLocal;
+        private int _activePointerId = int.MinValue;
+        private Vector2 _startLocal;
 
         private void Update()
         {
@@ -60,13 +60,13 @@ namespace BattleForYourSoul.UI
 
                 if (IsActive)
                 {
-                    if (id != activePointerId)
+                    if (id != _activePointerId)
                         continue;
                     DragStick(position);
                 }
                 else if (IsInsideLeftHalf(position, out Vector2 local))
                 {
-                    StartStick(position, local, id);
+                    StartStick(local, id);
                 }
                 else
                 {
@@ -85,7 +85,7 @@ namespace BattleForYourSoul.UI
         {
             if (IsActive)
             {
-                if (pressed && id == activePointerId)
+                if (pressed && id == _activePointerId)
                     DragStick(screenPosition);
                 else
                     ResetStick();
@@ -93,15 +93,15 @@ namespace BattleForYourSoul.UI
             }
 
             if (pressed && IsInsideLeftHalf(screenPosition, out Vector2 local))
-                StartStick(screenPosition, local, id);
+                StartStick(local, id);
         }
 
-        private bool IsActive => activePointerId != int.MinValue;
+        private bool IsActive => _activePointerId != int.MinValue;
 
-        private void StartStick(Vector2 screenPosition, Vector2 local, int id)
+        private void StartStick(Vector2 local, int id)
         {
-            activePointerId = id;
-            startLocal = local;
+            _activePointerId = id;
+            _startLocal = local;
 
             if (baseVisual != null)
             {
@@ -118,7 +118,7 @@ namespace BattleForYourSoul.UI
         private void DragStick(Vector2 screenPosition)
         {
             Vector2 current = ToLocal(screenPosition);
-            Vector2 delta = Vector2.ClampMagnitude(current - startLocal, movementRange);
+            Vector2 delta = Vector2.ClampMagnitude(current - _startLocal, movementRange);
             if (knob != null)
                 knob.anchoredPosition = delta;
 
@@ -133,7 +133,7 @@ namespace BattleForYourSoul.UI
 
         private void ResetStick()
         {
-            activePointerId = int.MinValue;
+            _activePointerId = int.MinValue;
             if (knob != null)
                 knob.anchoredPosition = Vector2.zero;
             if (baseVisual != null)
