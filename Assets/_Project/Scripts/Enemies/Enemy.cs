@@ -25,6 +25,7 @@ namespace BattleForYourSoul.Enemies
         [SerializeField] private ContactDamage contactDamage;
         [SerializeField] private SpriteRenderer spriteRenderer;
         [SerializeField] private CircleCollider2D bodyCollider;
+        [SerializeField] private EnemyProjectileController projectiles;
 
         private Rigidbody2D _body;
         private EnemyDefinition _definition;
@@ -38,6 +39,15 @@ namespace BattleForYourSoul.Enemies
         private float _aggroDelay;
         private bool _aggroed;
         private bool _active;
+
+        // Ranged attackers. The spawner injects the shared projectile pool before Initialize.
+        private bool _canShoot;
+        private float _shootInterval;
+        private float _shootRange;
+        private float _shootDamage;
+        private float _shootSpeed;
+        private float _shootLifetime;
+        private float _nextShotDelay;
 
         private float _rootRemaining;
         private float _stunRemaining;
@@ -106,6 +116,12 @@ namespace BattleForYourSoul.Enemies
             _release = release;
         }
 
+        /// <summary>Injected by the spawner so shooter definitions can borrow the shared bolt pool.</summary>
+        public void ConfigureProjectiles(EnemyProjectileController controller)
+        {
+            projectiles = controller;
+        }
+
         /// <summary>Resets per-spawn state. Called right after the pool hands this enemy out.</summary>
         public void Initialize(EnemyDefinition definition, int level, MonsterScaling scaling, Transform target, EnemyRegistry registry)
         {
@@ -118,6 +134,8 @@ namespace BattleForYourSoul.Enemies
             _aggroDelay = 0.25f;
             _aggroed = false;
             _active = true;
+            _canShoot = false;
+            _nextShotDelay = 0f;
             ClearStatuses();
 
             if (definition != null)
@@ -129,6 +147,14 @@ namespace BattleForYourSoul.Enemies
 
                 _moveSpeed = definition.MoveSpeed * speedMultiplier;
                 _xpReward = definition.XpReward * xpMultiplier;
+
+                _canShoot = definition.CanShoot && projectiles != null;
+                _shootInterval = definition.ShootInterval;
+                _shootRange = definition.ShootRange;
+                _shootDamage = definition.ShotDamage * damageMultiplier;
+                _shootSpeed = definition.ShotSpeed;
+                _shootLifetime = definition.ShotLifetime;
+                _nextShotDelay = _canShoot ? _shootInterval * 0.5f : 0f;
 
                 if (spriteRenderer != null)
                 {
@@ -299,6 +325,11 @@ namespace BattleForYourSoul.Enemies
                                           _rootRemaining <= 0f && _stunRemaining <= 0f;
             }
 
+            if (_nextShotDelay > 0f)
+            {
+                _nextShotDelay = Mathf.Max(0f, _nextShotDelay - Time.fixedDeltaTime);
+            }
+
             if (_controlOwner != null)
             {
                 _controlRemaining -= Time.fixedDeltaTime;
@@ -360,10 +391,30 @@ namespace BattleForYourSoul.Enemies
             Vector2 direction = toTarget.normalized;
             _body.linearVelocity = direction * _moveSpeed;
 
+            // Ranged fire shares the attack gates above: a stunned/rooted/controlled or hidden
+            // normal foe cannot shoot, and a shooter only fires once the player is in range.
+            if (_canShoot && _nextShotDelay <= 0f && distanceSqr <= _shootRange * _shootRange)
+            {
+                TryShoot(direction);
+                _nextShotDelay = _shootInterval;
+            }
+
             if (spriteRenderer != null && Mathf.Abs(direction.x) > 0.01f)
             {
                 spriteRenderer.flipX = direction.x < 0f;
             }
+        }
+
+        private void TryShoot(Vector2 direction)
+        {
+            if (projectiles == null || _target == null || direction.sqrMagnitude < 0.0001f)
+            {
+                return;
+            }
+
+            float muzzleOffset = (bodyCollider != null ? bodyCollider.radius : 0.12f) + 0.15f;
+            Vector2 origin = _body.position + direction * muzzleOffset;
+            projectiles.Fire(origin, direction, _shootSpeed, _shootDamage, _shootLifetime, gameObject);
         }
 
         /// <summary>Drops chase state without killing or despawning the enemy.</summary>
@@ -409,6 +460,7 @@ namespace BattleForYourSoul.Enemies
             _contactSuppressionRemaining = 0f;
             _knockbackRemaining = 0f;
             _knockbackVelocity = Vector2.zero;
+            _nextShotDelay = 0f;
         }
 
         private void HandleDied(Health _)

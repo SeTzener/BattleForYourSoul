@@ -21,7 +21,7 @@ The game is a **Hades-style** action roguelite, not a Vampire-Survivors-style lo
   the exit is a choice about future build direction, not just a hallway. The three seeded door
   categories are **Upgrades**, Mobility and Vitality; only **Upgrades** currently has stage cards.
 - **Stage upgrades and level-up upgrades are separate pools.** `UpgradeDefinition.source` decides
-  where a card can appear, and the two sources never mix. The seven Superstrength and eight Telekinesis
+  where a card can appear, and the two sources never mix. The seven Superstrength and nine Telekinesis
   uniques below are stage-only; tiered stat cards remain level-up-only and repeatable.
 - No XP pickups. Killing an enemy grants XP **directly**, scaled by the enemy's level.
 - Level-ups still happen and offer a choice drawn only from the level-up source.
@@ -208,12 +208,14 @@ Unique Telekinesis behaviours come from typed `PowerBehaviorDefinition` assets u
 
 Telekinesis level-up cards are repeatable three-tier families: Focus (+5/+10/+15% damage), Tempo
 (+5/+10/+15% fire rate) and Reach (+0.1/+0.25/+0.5 flat range). They are filtered to Telekinesis and
-never replace tiers in later rooms. The eight stage-clear uniques above are once-per-run and
+never replace tiers in later rooms. The nine stage-clear uniques above are once-per-run and
 Telekinesis-only.
 
-> **Deferred to Slice 2:** Invisible Shield (radial, projectile-only, ~25% deflect with a pity timer
-> and bonus XP on blocked bolts) and the conditional enemy shooters that appear only while the
-> player owns it. Their flags exist in the schema but nothing authors or enables them yet.
+- **Invisible Shield** — a projectile-only radial defence with a 1.6-unit radius. Each hostile bolt
+  entering it gets one 25% deflect roll; after three consecutive misses the next bolt is guaranteed.
+  A deflected bolt turns friendly and flies back toward its original shooter, and each block grants
+  +1 XP. Melee, contact damage and geometry are unaffected. The upgrade unlocks conditional shooter
+  placements; those enemies fire hostile bolts only while the shield is owned.
 
 > **Tune later:** all cooldowns, ranges, damage numbers and percentages above are first-pass values.
 > The mechanics and their invariants are what this slice locks down.
@@ -289,9 +291,9 @@ Current **level-up** upgrades:
   tiers replace nothing and a new run starts from tier one.
 
 Current **stage** upgrades: the seven Superstrength-only uniques (Charge, Super Charge, Power-up,
-Hulk, Man of Steel, Northern Star Strike and Body Slam) and the eight Telekinesis-only uniques
-(Vanishing, Invisibility, Ambush Pulse, MultiShot, HyperShot, Mind Pierce, Homing Chain and
-Parallax Wave). Both sets are once per run. Ricochet and impact burst remain inert-by-default
+Hulk, Man of Steel, Northern Star Strike and Body Slam) and the nine Telekinesis-only uniques
+(Vanishing, Invisibility, Ambush Pulse, MultiShot, HyperShot, Mind Pierce, Homing Chain,
+Parallax Wave and Invisible Shield). Both sets are once per run. Ricochet and impact burst remain inert-by-default
 effects: they do nothing until their upgrade is taken.
 
 ### Formulas and caps
@@ -350,10 +352,10 @@ Agreed choices that shape the design. Update this when a decision changes.
   reflects off walls — geometry reflection stays Bow-only. Vanishing, Invisibility and Ambush Pulse
   share one stealth state; attacks break stealth, damage does not, and bosses keep their lock. All
   Telekinesis stage uniques are once per run, while its tiered level-up cards repeat. Invisible Shield
-  and conditional enemy shooters are deferred.
+  is the projectile-only deflect with pity XP, and it gates the shooter placements.
 - **Samsara reset.** Nothing survives a loop back to the selection room: upgrades, stats and the
   superpower choice are all initialised. Neither real superpower has its own door; the seven
-  Superstrength and eight Telekinesis uniques are once per run, while tiered level-up cards repeat.
+  Superstrength and nine Telekinesis uniques are once per run, while tiered level-up cards repeat.
 - **No real jump.** Uppercut and Body Slam offset the sprite upward and move the body 1.5 units
   forward; never add a Rigidbody hop to sell the animation. Damage immunity lasts only for the
   movement window, and dash/attack immunity leases are independent so one ending cannot cancel the
@@ -384,8 +386,8 @@ Agreed choices that shape the design. Update this when a decision changes.
   out-damages Uppercut by too much; a per-hit ratio can be authored later.
 - **Experiment — Guard Break / hit feedback:** boss damage conversion and the crit flash are tracked
   above; keep or cut after playtests.
-- **Telekinesis Slice 2:** Invisible Shield (projectile-only deflect with a pity timer and bonus XP)
-  and the conditional enemy shooters that only appear while it is owned remain unauthored. Their
-  flags exist in the schema, but no card or spawner enables them yet.
+- **Telekinesis Slice 2 tuning:** watch the 25% deflect rate, four-bolt pity and +1 XP per block in
+  playtests. Shooter bolt damage/range and the conditional placement count are authored on
+  `Enemy_Shooter.asset` and the stage placements; keep them out of tiers until they feel fair.
 - **Run end / boss stages**: not modelled yet. `Boss` rank exists and is immune to control effects, but
   no boss stage is authored.

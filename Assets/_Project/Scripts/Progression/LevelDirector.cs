@@ -188,7 +188,9 @@ namespace BattleForYourSoul.Progression
 
             if (spawner != null)
             {
-                spawner.Configure(CurrentStage, CurrentLevel, scaling);
+                bool shieldOwned = playerStats != null &&
+                                   playerStats.CurrentModifiers.HasBehavior(PowerBehaviorFlags.InvisibleShield);
+                spawner.Configure(CurrentStage, CurrentLevel, scaling, shieldOwned);
             }
 
             // An empty room is already clear; the spawner cannot raise Cleared in that case.

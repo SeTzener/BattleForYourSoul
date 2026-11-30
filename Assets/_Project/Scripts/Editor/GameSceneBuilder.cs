@@ -49,6 +49,7 @@ namespace BattleForYourSoul.EditorTools
         private const string SuperpowerActionsFolder = "Assets/_Project/ScriptableObjects/Superpowers/Actions";
         private const string PowerBehaviorsFolder = "Assets/_Project/ScriptableObjects/Superpowers/Behaviors";
         private const string EnemyDefinitionPath = "Assets/_Project/ScriptableObjects/Enemy_Grunt.asset";
+        private const string EnemyShooterDefinitionPath = "Assets/_Project/ScriptableObjects/Enemy_Shooter.asset";
         private const string PlayerDefinitionPath = "Assets/_Project/ScriptableObjects/Player_Default.asset";
         private const string ProgressionDefinitionPath = "Assets/_Project/ScriptableObjects/Progression_Default.asset";
         private const string MonsterScalingPath = "Assets/_Project/ScriptableObjects/MonsterScaling_Default.asset";
@@ -103,6 +104,7 @@ namespace BattleForYourSoul.EditorTools
             PowerBehaviors behaviors = EnsurePowerBehaviors();
             EnsureLegacySuperpowerDefinition(actions);
             EnemyDefinition enemyDefinition = EnsureEnemyDefinition();
+            EnemyDefinition shooterDefinition = EnsureEnemyShooterDefinition();
             PlayerDefinition playerDefinition = EnsurePlayerDefinition(superpowers.Length > 0 ? superpowers[0] : null);
             ProgressionDefinition progression = EnsureProgressionDefinition();
             MonsterScaling scaling = EnsureMonsterScaling();
@@ -112,7 +114,7 @@ namespace BattleForYourSoul.EditorTools
                 categories.upgrades, categories.mobility, categories.vitality, categories.superpowers, superpowers, actions,
                 superstrengthIndex, telekinesisIndex, behaviors);
             UpgradePool upgradePool = EnsureUpgradePool(upgrades);
-            StageDefinition[] stages = EnsureStages(enemyDefinition);
+            StageDefinition[] stages = EnsureStages(enemyDefinition, shooterDefinition);
             StageProgression stageProgression = EnsureStageProgression(stages);
 
             GameObject playerPrefab = EnsurePlayerPrefab(settings, playerDefinition);
@@ -907,6 +909,7 @@ namespace BattleForYourSoul.EditorTools
             public PowerBehaviorDefinition MindPierce;
             public PowerBehaviorDefinition HomingChain;
             public PowerBehaviorDefinition ParallaxWave;
+            public PowerBehaviorDefinition InvisibleShield;
         }
 
         private static PowerBehaviors EnsurePowerBehaviors()
@@ -934,6 +937,8 @@ namespace BattleForYourSoul.EditorTools
                     maxHops: 3, searchRadius: 4f, falloffPerHit: 0.1f, minDamageMultiplier: 0.5f),
                 ParallaxWave = EnsurePowerBehavior("Behavior_ParallaxWave", "parallax-wave", PowerBehaviorKind.ParallaxWave,
                     duration: 0.15f, rangeBonus: 0.5f, radius: 2.1f),
+                InvisibleShield = EnsurePowerBehavior("Behavior_InvisibleShield", "invisible-shield", PowerBehaviorKind.InvisibleShield,
+                    radius: 1.6f, deflectChance: 0.25f, pityThreshold: 4, blockedXp: 1f),
             };
         }
 
@@ -957,7 +962,10 @@ namespace BattleForYourSoul.EditorTools
             int pierceCount = 1,
             float tetherDuration = 0.25f,
             float rangeBonus = 0f,
-            float radius = 1f)
+            float radius = 1f,
+            float deflectChance = 0.25f,
+            int pityThreshold = 4,
+            float blockedXp = 1f)
         {
             string path = $"{PowerBehaviorsFolder}/{fileName}.asset";
             var (behavior, created) = EnsureAsset<PowerBehaviorDefinition>(path);
@@ -1010,6 +1018,9 @@ namespace BattleForYourSoul.EditorTools
             serialized.FindProperty("tetherDuration").floatValue = tetherDuration;
             serialized.FindProperty("rangeBonus").floatValue = rangeBonus;
             serialized.FindProperty("radius").floatValue = radius;
+            serialized.FindProperty("deflectChance").floatValue = deflectChance;
+            serialized.FindProperty("pityThreshold").intValue = pityThreshold;
+            serialized.FindProperty("blockedXp").floatValue = blockedXp;
             serialized.ApplyModifiedPropertiesWithoutUndo();
             EditorUtility.SetDirty(behavior);
             AssetDatabase.SaveAssets();
@@ -1072,6 +1083,35 @@ namespace BattleForYourSoul.EditorTools
             var (definition, created) = EnsureAsset<EnemyDefinition>(EnemyDefinitionPath);
             if (created)
             {
+                EditorUtility.SetDirty(definition);
+                AssetDatabase.SaveAssets();
+            }
+
+            SeedReferenceIfMissing(definition, "sprite", LoadSprite(EnemySpritePath));
+            return definition;
+        }
+
+        private static EnemyDefinition EnsureEnemyShooterDefinition()
+        {
+            var (definition, created) = EnsureAsset<EnemyDefinition>(EnemyShooterDefinitionPath);
+            if (created)
+            {
+                var serialized = new SerializedObject(definition);
+                serialized.FindProperty("displayName").stringValue = "Shooter";
+                serialized.FindProperty("maxHealth").floatValue = 3f;
+                serialized.FindProperty("moveSpeed").floatValue = 1.2f;
+                serialized.FindProperty("aggroRadius").floatValue = 4.5f;
+                serialized.FindProperty("contactDamage").floatValue = 4f;
+                serialized.FindProperty("contactDamageInterval").floatValue = 1f;
+                serialized.FindProperty("xpReward").floatValue = 2f;
+                serialized.FindProperty("colliderRadius").floatValue = 0.28f;
+                serialized.FindProperty("canShoot").boolValue = true;
+                serialized.FindProperty("shootInterval").floatValue = 1.4f;
+                serialized.FindProperty("shootRange").floatValue = 5.5f;
+                serialized.FindProperty("shotDamage").floatValue = 5f;
+                serialized.FindProperty("shotSpeed").floatValue = 7f;
+                serialized.FindProperty("shotLifetime").floatValue = 2f;
+                serialized.ApplyModifiedPropertiesWithoutUndo();
                 EditorUtility.SetDirty(definition);
                 AssetDatabase.SaveAssets();
             }
@@ -1293,7 +1333,7 @@ namespace BattleForYourSoul.EditorTools
                 }),
 
                 // Telekinesis stage-clear uniques. Each grants exactly one typed behaviour and links
-                // its profile; Invisible Shield and enemy shooters are deliberately deferred.
+                // its profile. Invisible Shield also unlocks shooter counterplay in later stages.
                 EnsureRichUpgrade(new UpgradeSeed
                 {
                     FileName = "Upgrade_Vanishing", Id = "vanishing", DisplayName = "Vanishing",
@@ -1358,6 +1398,14 @@ namespace BattleForYourSoul.EditorTools
                     Color = new Color32(216, 164, 252, 255), Icon = icon, Source = UpgradeSource.StageClear, Category = superpowersCategory,
                     SuperpowerFilter = telekinesis, MaxStacks = 1,
                     Behavior = SuperpowerUpgradeBehavior.ParallaxWave, BehaviorProfile = behaviors.ParallaxWave,
+                }),
+                EnsureRichUpgrade(new UpgradeSeed
+                {
+                    FileName = "Upgrade_InvisibleShield", Id = "invisible-shield", DisplayName = "Invisible Shield",
+                    Description = "Hostile bolts near you are deflected back, with a pity timer and bonus XP.",
+                    Color = new Color32(136, 232, 208, 255), Icon = icon, Source = UpgradeSource.StageClear, Category = superpowersCategory,
+                    SuperpowerFilter = telekinesis, MaxStacks = 1,
+                    Behavior = SuperpowerUpgradeBehavior.InvisibleShield, BehaviorProfile = behaviors.InvisibleShield,
                 }),
 
                 // Tiered Telekinesis level-up cards. Repeatable, filtered to this superpower, and
@@ -1653,7 +1701,7 @@ namespace BattleForYourSoul.EditorTools
             return pool;
         }
 
-        private static StageDefinition[] EnsureStages(EnemyDefinition enemy)
+        private static StageDefinition[] EnsureStages(EnemyDefinition enemy, EnemyDefinition shooter)
         {
             EnsureFolder(StagesFolder);
 
@@ -1684,13 +1732,18 @@ namespace BattleForYourSoul.EditorTools
                 new Vector2(-4.5f, -1.8f), new Vector2(4f, -1.5f),
             };
 
+            Vector2[] shieldShooters =
+            {
+                new Vector2(-4f, 2.5f), new Vector2(4f, 2.5f),
+            };
+
             return new[]
             {
                 // Samsara enables every exit; there is no Superpowers door, only the three categories.
                 EnsureStage("Stage_Samsara", "Samsara", 1, enemy, new Vector2[0], true, null),
-                EnsureStage("Stage_01", "Stage 1", 1, enemy, stageOne),
-                EnsureStage("Stage_02", "Stage 2", 2, enemy, stageTwo),
-                EnsureStage("Stage_03", "Stage 3", 3, enemy, stageThree),
+                EnsureStage("Stage_01", "Stage 1", 1, enemy, stageOne, false, null, shooter, new Vector2[] { shieldShooters[0] }),
+                EnsureStage("Stage_02", "Stage 2", 2, enemy, stageTwo, false, null, shooter, shieldShooters),
+                EnsureStage("Stage_03", "Stage 3", 3, enemy, stageThree, false, null, shooter, shieldShooters),
             };
         }
 
@@ -1701,7 +1754,9 @@ namespace BattleForYourSoul.EditorTools
             EnemyDefinition enemy,
             Vector2[] positions,
             bool superpowerSelectionStage = false,
-            int[] activeDoorIndices = null)
+            int[] activeDoorIndices = null,
+            EnemyDefinition shooter = null,
+            Vector2[] shieldShooterPositions = null)
         {
             string path = $"{StagesFolder}/{fileName}.asset";
             var (stage, created) = EnsureAsset<StageDefinition>(path);
@@ -1752,6 +1807,40 @@ namespace BattleForYourSoul.EditorTools
                 }
 
                 dirty = true;
+            }
+
+            // Slice 2 counterplay: shooters are authored on the stage but only spawn when the player
+            // owns Invisible Shield. Add them once so repeated scene rebuilds stay idempotent.
+            if (!superpowerSelectionStage && shooter != null && shieldShooterPositions != null && placements != null)
+            {
+                for (int i = 0; i < shieldShooterPositions.Length; i++)
+                {
+                    Vector2 position = shieldShooterPositions[i];
+                    bool present = false;
+                    for (int j = 0; j < placements.arraySize; j++)
+                    {
+                        SerializedProperty existing = placements.GetArrayElementAtIndex(j);
+                        if (existing.FindPropertyRelative("enemy").objectReferenceValue == shooter &&
+                            existing.FindPropertyRelative("requiresInvisibleShield").boolValue &&
+                            Vector2.Distance(existing.FindPropertyRelative("position").vector2Value, position) < 0.01f)
+                        {
+                            present = true;
+                            break;
+                        }
+                    }
+
+                    if (present)
+                    {
+                        continue;
+                    }
+
+                    placements.arraySize++;
+                    SerializedProperty added = placements.GetArrayElementAtIndex(placements.arraySize - 1);
+                    added.FindPropertyRelative("enemy").objectReferenceValue = shooter;
+                    added.FindPropertyRelative("position").vector2Value = position;
+                    added.FindPropertyRelative("requiresInvisibleShield").boolValue = true;
+                    dirty = true;
+                }
             }
 
             if (!dirty)
@@ -1987,6 +2076,15 @@ namespace BattleForYourSoul.EditorTools
             SetSerializedReference(spawner, "registry", registry);
             SetSerializedReference(spawner, "target", player.transform);
 
+            // One pooled bolt service is shared by every shooter. Deflected bolts return here too,
+            // so a blocked shot cannot leak a second pool into the scene.
+            var enemyProjectilesGo = new GameObject("Enemy Projectiles");
+            var enemyProjectiles = enemyProjectilesGo.AddComponent<EnemyProjectileController>();
+            SetSerializedReference(enemyProjectiles, "projectilePrefab", projectilePrefab.GetComponent<Projectile>());
+            SetSerializedInt(enemyProjectiles, "playerMask", LayerMask.GetMask("Player"));
+            SetSerializedInt(enemyProjectiles, "enemyMask", LayerMask.GetMask("Enemy"));
+            SetSerializedReference(spawner, "projectiles", enemyProjectiles);
+
             var dash = player.GetComponent<PlayerDash>();
             SetSerializedReference(dash, "bodyCollider", player.GetComponent<Collider2D>());
             SetSerializedReference(dash, "enemyRegistry", registry);
@@ -2015,6 +2113,10 @@ namespace BattleForYourSoul.EditorTools
             SetSerializedReference(superpower, "stealth", stealth);
             SetSerializedReference(superpower, "kineticTether", tether);
             SetSerializedReference(superpower, "tetherProfile", tetherProfile);
+
+            var shield = player.AddComponent<InvisibleShieldController>();
+            SetSerializedInt(shield, "projectileMask", LayerMask.GetMask("Projectile"));
+            SetSerializedInt(shield, "enemyMask", LayerMask.GetMask("Enemy"));
 
             var selectionGo = new GameObject("Superpower Selection");
             var selection = selectionGo.AddComponent<SuperpowerSelection>();
@@ -2136,6 +2238,10 @@ namespace BattleForYourSoul.EditorTools
 
             var stealth = player.GetComponent<StealthController>();
             SetSerializedReference(stealth, "stats", stats);
+
+            var shield = player.GetComponent<InvisibleShieldController>();
+            SetSerializedReference(shield, "stats", stats);
+            SetSerializedReference(shield, "experience", experience);
 
             var dash = player.GetComponent<PlayerDash>();
             SetSerializedReference(dash, "stats", stats);

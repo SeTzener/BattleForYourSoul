@@ -73,7 +73,7 @@ run cannot start while the Editor is already playing.
 | What you want to change | Asset | Notes |
 |---|---|---|
 | Player stats, sprite, body, dash, starting superpower | `Player_Default.asset` | Max HP, move speed, accel/decel, dash speed/duration/cooldown/grace, collider size/offset |
-| Enemy type | `Enemy_Grunt.asset` | Sprite, HP, speed, **aggro radius**, contact damage, XP, collider radius |
+| Enemy type | `Enemy_Grunt.asset`, `Enemy_Shooter.asset` | Sprite, HP, speed, **aggro radius**, contact damage, XP, collider radius; shooters also author interval/range/damage/speed/lifetime |
 | Superpower | `Superpowers/Superpower_*.asset` | Display name, description, **pickup sprite**, primary and special action refs |
 | One superpower action | `Superpowers/Actions/Action_*.asset` | Shape (melee arc / line / projectile), cooldown, damage, reach, arc/width, projectile settings |
 | One unique power behaviour | `Superpowers/Behaviors/Behavior_*.asset` | Typed `PowerBehaviorKind` plus only that effect's tuning fields; linked from an upgrade |
@@ -117,7 +117,10 @@ A run walks the ordered list in `StageProgression_Default`:
 
 - Each `StageDefinition` sets the **monster level** and a list of `EnemyPlacement`s: an enemy type and
   an exact world position. Those enemies are already standing in the room when the stage starts.
+- A placement with `requiresInvisibleShield` is skipped unless the player owns that behaviour.
+  Seeded stages use it for `Enemy_Shooter.asset`; normal grunts never shoot.
 - Enemies wait at their post until the player enters their authored **aggro radius**, then chase.
+  Shooters fire hostile bolts from range using the same visibility/control gates as melee.
 - The player starts each stage at `GameSettings.roomEntrance`.
 - There is no timer and no replacement wave. Defeat **every** placed enemy to unlock the exits.
 - Three doors are shared map fixtures positioned by `GameSettings.doorPositions`. They are always
@@ -245,11 +248,11 @@ rewards. A category with too few cards falls back to the rest of the **stage sou
   whose superpower filter matches the equipped power, and the controller reads every effect number
   from the profile — there are no generic magic fields on the action. Adding a new effect means a new
   `PowerBehaviorKind`, a profile asset and explicit backfill in `GameSceneBuilder.EnsureRichUpgrade`.
-- **Superpower filters matter for every behaviour card.** All eight seeded Telekinesis uniques are
+- **Superpower filters matter for every behaviour card.** All nine seeded Telekinesis uniques are
   `StageClear`, filtered to `Superpower_Telekinesis`, `maxStacks: 1`, and live in the Upgrades
   category. HyperShot requires MultiShot; Mind Pierce and Homing Chain share the
-  `telekinesis-trajectory` exclusive group. Invisible Shield and the conditional enemy shooters are
-  deferred to Slice 2: the flags exist, but no card or spawner grants them yet.
+  `telekinesis-trajectory` exclusive group. Invisible Shield links `Behavior_InvisibleShield` and
+  unlocks conditional shooter placements; do not move it to the level-up pool.
 - Telekinesis' nine tiered level-up cards (Focus, Tempo and Reach at Low/Mid/High) are `LevelUp`,
   filtered to Telekinesis and fully repeatable. Add another tier by authoring another card; do not
   replace or delete earlier tiers when later ones are picked.
@@ -321,7 +324,7 @@ superpower, not just Superstrength. Do not move that renderer back to the root.
 cooldown, 3 damage, 1.6-unit range, 120° arc, one hit frame). Thought Bolt is inherently tethering and
 never reflects off geometry; Bow keeps geometry ricochet. All numbers below are first-pass placeholders.
 
-Nine profiles are seeded under `Superpowers/Behaviors/`. Edit the asset, not the upgrade or scene:
+Ten profiles are seeded under `Superpowers/Behaviors/`. Edit the asset, not the upgrade or scene:
 
 | Profile | Fields that matter | Effect |
 |---|---|---|
@@ -334,6 +337,7 @@ Nine profiles are seeded under `Superpowers/Behaviors/`. Edit the asset, not the
 | `Behavior_MindPierce` | `chargeDuration: 0.8`, `minMultiplier: 0.5`, `maxMultiplier: 1.5`, `falloffPerHit: 0.1`, `minDamageMultiplier: 0.5`, `pierceCount: 4` | Hold to charge range/damage and a live trajectory preview; release to fire a piercing bolt |
 | `Behavior_HomingChain` | `maxHops: 3`, `searchRadius: 4`, `falloffPerHit: 0.1`, `minDamageMultiplier: 0.5` | Hops enemy-to-enemy and expires with no next target; MultiShot adds 0.1 loss, HyperShot adds 0.2 |
 | `Behavior_ParallaxWave` | `duration: 0.15`, `rangeBonus: 0.5`, `radius: 2.1` | Extends Psi Slash to 2.1 units and fans struck foes outward over ~0.15s |
+| `Behavior_InvisibleShield` | `radius: 1.6`, `deflectChance: 0.25`, `pityThreshold: 4`, `blockedXp: 1` | Projectile-only radial deflect; one roll per bolt, guaranteed after three misses, +1 XP per block |
 
 `KineticTether` drives enemies through `Enemy`'s external-control lease — do not write enemy
 transforms from the tether. Bosses take the damage but ignore every control lease and displacement.
@@ -342,10 +346,11 @@ it, taking damage does not, and contact damage still applies. Normal enemies for
 `EnemyRegistry`; bosses keep their lock. `PlayerVisuals` applies `StealthController.AlphaMultiplier`
 to the visual child only.
 
-The eight Telekinesis stage uniques link one profile each and are once per run; HyperShot requires
+The nine Telekinesis stage uniques link one profile each and are once per run; HyperShot requires
 MultiShot, and Mind Pierce/Homing Chain are mutually exclusive. The nine tiered level-up cards are
-repeatable and filtered to Telekinesis. Do not author an Invisible Shield or enemy shooter card yet:
-they are Slice 2 and would need their own profiles and spawn wiring.
+repeatable and filtered to Telekinesis. Invisible Shield unlocks the `requiresInvisibleShield`
+placements authored on stages; keep shooter cards out of the level-up pool and never add a shooter
+placement without that flag.
 
 ## Android build
 

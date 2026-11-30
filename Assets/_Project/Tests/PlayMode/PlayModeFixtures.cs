@@ -204,7 +204,9 @@ namespace BattleForYourSoul.Tests.PlayMode
             Transform target,
             EnemyRank rank = EnemyRank.Foe,
             float maxHealth = 100f,
-            float colliderRadius = 0.3f)
+            float colliderRadius = 0.3f,
+            EnemyDefinition definition = null,
+            EnemyProjectileController projectiles = null)
         {
             GameObject go = NewObject(name);
             go.layer = LayerMask.NameToLayer("Enemy");
@@ -225,8 +227,9 @@ namespace BattleForYourSoul.Tests.PlayMode
             SetField(enemy, "bodyCollider", collider);
 
             Activate(go);
+            enemy.ConfigureProjectiles(projectiles);
             enemy.Initialize(
-                CreateEnemyDefinition(rank, maxHealth, colliderRadius: colliderRadius),
+                definition ?? CreateEnemyDefinition(rank, maxHealth, colliderRadius: colliderRadius),
                 1,
                 null,
                 target,
@@ -265,6 +268,7 @@ namespace BattleForYourSoul.Tests.PlayMode
         public Projectile CreateProjectilePrefab()
         {
             GameObject prefab = NewObject("ProjectilePrefab");
+            prefab.layer = LayerMask.NameToLayer("Projectile");
             Rigidbody2D body = prefab.AddComponent<Rigidbody2D>();
             body.gravityScale = 0f;
             CircleCollider2D collider = prefab.AddComponent<CircleCollider2D>();
@@ -299,7 +303,11 @@ namespace BattleForYourSoul.Tests.PlayMode
             SuperpowerDefinition equippedDefinition = null,
             EnemyRegistry enemyRegistry = null,
             RunUpgradeState runUpgrades = null,
-            PowerBehaviorDefinition tetherProfile = null)
+            PowerBehaviorDefinition tetherProfile = null,
+            bool withShield = false,
+            Experience experience = null,
+            LayerMask projectileMask = default,
+            LayerMask shieldEnemyMask = default)
         {
             GameObject go = NewObject("Player");
             go.layer = LayerMask.NameToLayer("Player");
@@ -370,9 +378,24 @@ namespace BattleForYourSoul.Tests.PlayMode
                 SetField(stats, "superpower", superpower);
             }
 
+            InvisibleShieldController shield = null;
+            if (withShield)
+            {
+                if (experience == null)
+                {
+                    experience = go.AddComponent<Experience>();
+                }
+
+                shield = go.AddComponent<InvisibleShieldController>();
+                SetField(shield, "stats", stats);
+                SetField(shield, "experience", experience);
+                SetField(shield, "projectileMask", projectileMask);
+                SetField(shield, "enemyMask", shieldEnemyMask);
+            }
+
             Activate(go);
             return new TestPlayer(
-                go, health, superpower, movement, dash, stats, input, stealth, tether, runUpgrades);
+                go, health, superpower, movement, dash, stats, input, stealth, tether, runUpgrades, shield, experience);
         }
 
         public static void SetField(object target, string name, object value)
@@ -441,7 +464,9 @@ namespace BattleForYourSoul.Tests.PlayMode
             TestPlayerInput input,
             StealthController stealth,
             KineticTether tether,
-            RunUpgradeState runUpgrades)
+            RunUpgradeState runUpgrades,
+            InvisibleShieldController shield = null,
+            Experience experience = null)
         {
             GameObject = gameObject;
             Health = health;
@@ -453,6 +478,8 @@ namespace BattleForYourSoul.Tests.PlayMode
             Stealth = stealth;
             Tether = tether;
             RunUpgrades = runUpgrades;
+            Shield = shield;
+            Experience = experience;
         }
 
         public GameObject GameObject { get; }
@@ -465,6 +492,8 @@ namespace BattleForYourSoul.Tests.PlayMode
         public StealthController Stealth { get; }
         public KineticTether Tether { get; }
         public RunUpgradeState RunUpgrades { get; }
+        public InvisibleShieldController Shield { get; }
+        public Experience Experience { get; }
     }
 
     /// <summary>A gameplay input source the tests can trigger without touching the Input System.</summary>

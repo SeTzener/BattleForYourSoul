@@ -22,6 +22,7 @@ namespace BattleForYourSoul.Enemies
         [SerializeField] private EnemyDefinition definition;
         [SerializeField] private EnemyRegistry registry;
         [SerializeField] private Transform target;
+        [SerializeField] private EnemyProjectileController projectiles;
 
         [Header("Pool")]
         [SerializeField, Min(0)] private int prewarmCount = 16;
@@ -68,7 +69,11 @@ namespace BattleForYourSoul.Enemies
         /// director on start and on every stage change. Surviving enemies are returned to the pool
         /// without counting as kills.
         /// </summary>
-        public void Configure(StageDefinition stage, int level, MonsterScaling scaling)
+        /// <summary>
+        /// Replaces the room with the stage's placements. Placements marked for Invisible Shield are
+        /// skipped unless the player owns it, so shooters are counterplay rather than free damage.
+        /// </summary>
+        public void Configure(StageDefinition stage, int level, MonsterScaling scaling, bool shieldOwned = false)
         {
             DespawnAll();
 
@@ -77,6 +82,11 @@ namespace BattleForYourSoul.Enemies
             for (int i = 0; i < count; i++)
             {
                 EnemyPlacement placement = placements[i];
+                if (placement.RequiresInvisibleShield && !shieldOwned)
+                {
+                    continue;
+                }
+
                 EnemyDefinition enemyDefinition = placement.Enemy != null ? placement.Enemy : definition;
                 Spawn(enemyDefinition, placement.Position, level, scaling);
             }
@@ -93,6 +103,7 @@ namespace BattleForYourSoul.Enemies
 
             Enemy enemy = _pool.Get();
             enemy.transform.position = new Vector3(position.x, position.y, 0f);
+            enemy.ConfigureProjectiles(projectiles);
             enemy.Initialize(enemyDefinition, Mathf.Max(1, level), scaling, target, registry);
             _live.Add(enemy);
         }

@@ -11,8 +11,12 @@ namespace BattleForYourSoul.Progression
         [SerializeField] private EnemyDefinition enemy;
         [SerializeField] private Vector2 position;
 
+        [Tooltip("Spawns only when the player owns Invisible Shield. Used for shooter counterplay.")]
+        [SerializeField] private bool requiresInvisibleShield;
+
         public EnemyDefinition Enemy => enemy;
         public Vector2 Position => position;
+        public bool RequiresInvisibleShield => requiresInvisibleShield;
     }
 
     /// <summary>

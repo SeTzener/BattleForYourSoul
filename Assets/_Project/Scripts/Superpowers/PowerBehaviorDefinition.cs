@@ -67,6 +67,16 @@ namespace BattleForYourSoul.Superpowers
         [SerializeField, Range(0f, 1f)] private float minDamageMultiplier = 0.5f;
         [SerializeField, Min(0f)] private float searchRadius = 4f;
 
+        [Header("Invisible Shield")]
+        [Tooltip("Chance for a hostile bolt entering the radius to be deflected.")]
+        [SerializeField, Range(0f, 1f)] private float deflectChance = 0.25f;
+
+        [Tooltip("First bolt guaranteed to be deflected after this many consecutive misses.")]
+        [SerializeField, Min(1)] private int pityThreshold = 4;
+
+        [Tooltip("XP granted when a hostile bolt is deflected.")]
+        [SerializeField, Min(0f)] private float blockedXp = 1f;
+
         [Header("Kinetic tether")]
         [Tooltip("Distance from the player where a pulled enemy stops.")]
         [SerializeField, Min(0.1f)] private float standoffDistance = 1.2f;
@@ -99,6 +109,9 @@ namespace BattleForYourSoul.Superpowers
         public float FalloffPerHit => falloffPerHit;
         public float MinDamageMultiplier => minDamageMultiplier;
         public float SearchRadius => searchRadius;
+        public float DeflectChance => Mathf.Clamp01(deflectChance);
+        public int PityThreshold => Mathf.Max(1, pityThreshold);
+        public float BlockedXp => Mathf.Max(0f, blockedXp);
         public float StandoffDistance => standoffDistance;
         public float StaggerDuration => staggerDuration;
         public float VolleyDamageMultiplier => volleyDamageMultiplier;

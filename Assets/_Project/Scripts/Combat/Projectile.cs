@@ -36,6 +36,12 @@ namespace BattleForYourSoul.Combat
         [Tooltip("Telekinesis bolts expire on walls instead of reflecting. Bow keeps reflection.")]
         public bool NoWallReflection;
 
+        [Tooltip("Enemy shot: damages the player instead of enemies and ignores enemy bodies.")]
+        public bool Hostile;
+
+        [Tooltip("Direct-hit layer mask. Friendly bolts use the enemy mask, hostile bolts the player mask.")]
+        public LayerMask TargetMask;
+
         public int EffectivePierceLimit => Mathf.Max(1, PierceLimit);
     }
 
@@ -63,7 +69,9 @@ namespace BattleForYourSoul.Combat
         private Rigidbody2D _body;
         private Action<Projectile> _release;
         private GameObject _owner;
+        private GameObject _source;
         private ProjectileOptions _options;
+        private LayerMask _targetMask;
         private Enemy _homingTarget;
         private float _damage;
         private float _initialDamage;
@@ -75,6 +83,9 @@ namespace BattleForYourSoul.Combat
         private HitEffects _effects;
         private bool _critical;
         private bool _active;
+        private bool _hostile;
+        private bool _deflected;
+        private bool _shieldEvaluated;
 
         private void Awake()
         {
@@ -98,6 +109,92 @@ namespace BattleForYourSoul.Combat
             {
                 spriteRenderer.sprite = sprite;
             }
+        }
+
+        /// <summary>True while this bolt can damage the player.</summary>
+        public bool IsHostile => _active && _hostile;
+
+        /// <summary>True after Invisible Shield has turned a hostile bolt back on its shooter.</summary>
+        public bool IsDeflected => _deflected;
+
+        /// <summary>True once the shield has rolled once for this shot.</summary>
+        public bool ShieldEvaluated => _shieldEvaluated;
+
+        /// <summary>Original shooter, preserved through deflection so the shield can aim the return shot.</summary>
+        public GameObject Source => _source;
+
+        /// <summary>Current velocity, used by the shield when no shooter reference is available.</summary>
+        public Vector2 Velocity => _body != null ? _body.linearVelocity : Vector2.zero;
+
+        public void MarkShieldEvaluated()
+        {
+            _shieldEvaluated = true;
+        }
+
+        /// <summary>
+        /// Arms an enemy bolt. Hostile bolts ignore enemy bodies and only damage layers in
+        /// <paramref name="playerMask"/>, so a shooter cannot wound its own squad.
+        /// </summary>
+        public void LaunchHostile(
+            Vector2 origin,
+            Vector2 direction,
+            float speed,
+            float damage,
+            float lifetime,
+            GameObject source,
+            LayerMask playerMask)
+        {
+            Launch(
+                origin,
+                direction,
+                speed,
+                damage,
+                lifetime,
+                source,
+                0,
+                0f,
+                default,
+                default(HitEffects),
+                false,
+                new ProjectileOptions { Hostile = true, TargetMask = playerMask });
+        }
+
+        /// <summary>
+        /// Flips a hostile bolt into a friendly one. The player owns it now, so it can hit the
+        /// original shooter; hit state is cleared for exactly that reason.
+        /// </summary>
+        public bool Deflect(Vector2 direction, GameObject newOwner, LayerMask enemyMask)
+        {
+            if (!_active || !_hostile || direction.sqrMagnitude < 0.0001f)
+            {
+                return false;
+            }
+
+            direction.Normalize();
+            _hostile = false;
+            _deflected = true;
+            _shieldEvaluated = true;
+            _owner = newOwner;
+            _source = newOwner;
+            _targetMask = enemyMask;
+            _options.Hostile = false;
+            _options.TargetMask = enemyMask;
+            _options.HomingHops = 0;
+            _options.EnemyHit = null;
+            _options.NoWallReflection = true;
+            _impactRadius = 0f;
+            _bounces = 0;
+            _pierceHits = 0;
+            _hitColliders.Clear();
+            _impactHits.Clear();
+            _remainingLife = Mathf.Max(_remainingLife, 1.5f);
+
+            if (_body != null)
+            {
+                _body.linearVelocity = direction * _speed;
+            }
+
+            return true;
         }
 
         public void Launch(Vector2 origin, Vector2 direction, float speed, float damage, float lifetime, GameObject owner)
@@ -134,7 +231,9 @@ namespace BattleForYourSoul.Combat
             transform.rotation = Quaternion.identity;
 
             _owner = owner;
+            _source = owner;
             _options = options;
+            _targetMask = options.TargetMask;
             _damage = damage;
             _initialDamage = damage;
             _speed = Mathf.Max(0f, speed);
@@ -149,6 +248,9 @@ namespace BattleForYourSoul.Combat
             _impactHits.Clear();
             _homingTarget = null;
             _pierceHits = 0;
+            _hostile = options.Hostile;
+            _deflected = false;
+            _shieldEvaluated = false;
             _active = true;
 
             if (_body != null)
@@ -245,6 +347,32 @@ namespace BattleForYourSoul.Combat
             // Never collide with whoever fired us (the muzzle overlaps its own collider on spawn).
             if (_owner != null && other.gameObject == _owner)
             {
+                return;
+            }
+
+            // Hostile bolts only care about player-layer targets. Enemy bodies and other projectiles
+            // must not block a shot that is meant for the player.
+            if (_hostile)
+            {
+                if (((1 << other.gameObject.layer) & _targetMask.value) == 0)
+                {
+                    return;
+                }
+
+                _hitColliders.Add(other);
+                if (other.TryGetComponent(out IDamageable target) && target.IsAlive)
+                {
+                    Vector2 shotDirection = Velocity;
+                    if (shotDirection.sqrMagnitude < 0.0001f)
+                    {
+                        shotDirection = Vector2.up;
+                    }
+
+                    shotDirection.Normalize();
+                    target.TakeDamage(new DamageInfo(_damage, transform.position, shotDirection, _source, default(HitEffects), false));
+                }
+
+                Release();
                 return;
             }
 
