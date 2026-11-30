@@ -21,8 +21,8 @@ The game is a **Hades-style** action roguelite, not a Vampire-Survivors-style lo
   the exit is a choice about future build direction, not just a hallway. The three seeded door
   categories are **Upgrades**, Mobility and Vitality; only **Upgrades** currently has stage cards.
 - **Stage upgrades and level-up upgrades are separate pools.** `UpgradeDefinition.source` decides
-  where a card can appear, and the two sources never mix. The seven Superstrength uniques below are
-  stage-only; everything else remains a level-up card.
+  where a card can appear, and the two sources never mix. The seven Superstrength and eight Telekinesis
+  uniques below are stage-only; tiered stat cards remain level-up-only and repeatable.
 - No XP pickups. Killing an enemy grants XP **directly**, scaled by the enemy's level.
 - Level-ups still happen and offer a choice drawn only from the level-up source.
 
@@ -80,8 +80,10 @@ harder and pay more XP, while the door choice nudges which upgrades can appear a
 
 Samsara is the first stage in `StageProgression_Default`. It is a staging room, not a combat room:
 
-1. No enemies are placed, so the room starts cleared. Four physical pickups — sword, spear, bow and
-   **Superstrength** (fists) — stand on pedestals authored in `GameSettings.superpowerPedestalPositions`.
+1. No enemies are placed, so the room starts cleared. Four physical pickups — sword, spear,
+   **Telekinesis** (levitating crystal) in Bow's old slot, and **Superstrength** (fists) — stand on
+   the first four pedestals authored in `GameSettings.superpowerPedestalPositions`. Bow is no longer
+   offered; its definition and filtered cards stay authored for later.
 2. Walking into a pickup equips it. The player may pick up another at any time; the previously
    selected prop reappears at its original pedestal, so every superpower stays available to try.
 3. All three doors are active. They stay locked (no label, closed art) until a superpower has been picked.
@@ -106,14 +108,15 @@ manual: nothing auto-fires.
 |---|---|---|---|
 | Sword | Slash | Cleave | close melee arc; wider special |
 | Spear | Thrust | Sweep | long line reach; wider special |
-| Bow | Shot | Spread | projectile; multi-shot special |
+| Telekinesis | Thought Bolt | Psi Slash | long-range tether bolt; close cone special |
 | Superstrength | Punch | Uppercut | fast short-range fists; rooted hits and a lunge/knockback special |
 
-Superpower-specific behaviours such as bow multishot/ricochet and sword longer reach/area impact are
-**upgrades**, not extra actions. The two-action input surface never changes.
+Bow's Shot/Spread assets remain authored but Bow is **not offered in Samsara**; Telekinesis took its
+pedestal and pickup slot. Superpower-specific behaviours are **upgrades**, not extra actions. The
+two-action input surface never changes.
 
-> For now they're upgrades but don' forget these are just placeholders. The real superpowers are gonna be
-> different. I just need the mechanics to be in place.
+> Sword and spear are still placeholders, and Bow is an unoffered placeholder. Superstrength and
+> Telekinesis are the first two real superpowers; all of their numbers are provisional.
 
 ### Superstrength (first real superpower)
 
@@ -167,6 +170,54 @@ new attack is possible by the time the last frame finishes.
 > **Observe:** the bonus stun is deliberately separate from the root. Watch whether a rooted-and-stunned
 > `Foe` feels over-controlled before changing the chance or the root duration.
 
+### Telekinesis (second real superpower)
+
+Telekinesis is the **spacing / control** power. It has **0 inherent Defense**, like every power except
+Superstrength. Its two manual actions are:
+
+- **Thought Bolt** — a 0.4s-cooldown projectile: 2 damage, 9-unit range, one straight bolt. Every hit
+  applies the inherent **Kinetic Tether**: the struck foe is pulled off its AI path to a 1.2-unit ring
+  around the player and held for 0.25s, then released. Tethers are short external-control leases, so
+  AI, root and knockback cannot fight them; bosses ignore the lease but still take the damage.
+- **Psi Slash** — a 1.5s-cooldown forward `MeleeArc`: 120° cone, 1.6-unit range, 3 damage on a single
+  damage frame, with a swept slash VFX. It is the close-range answer to Thought Bolt's reach.
+
+Telekinesis bolts have **no geometry reflection**. Ricochet remains a Bow-only, geometry-reflecting
+upgrade; Telekinesis' shot variants are enemy-to-enemy effects instead.
+
+Unique Telekinesis behaviours come from typed `PowerBehaviorDefinition` assets under
+`Superpowers/Behaviors`, not generic magic fields on the action:
+
+- **MultiShot** — three straight/spread bolts at full damage (±12°).
+- **HyperShot** — requires MultiShot and replaces it with eight bolts at 45° spacing and 60% damage
+  each. One cooldown and one charge, never eight independent shots.
+- **MindPierce** — hold Thought Bolt up to 0.8s to scale range and damage from 50% to 150%, with a
+  dynamic trajectory preview. Release fires one piercing bolt; each extra enemy loses 10% damage
+  (`0.9^n`) down to a 50% floor. Mind Pierce and Homing Chain share the `telekinesis-trajectory`
+  exclusive group.
+- **HomingChain** — after hitting a foe, the bolt seeks the next one within 4 units, for up to three
+  hops; it expires if no next foe is in range. Damage loss is 10% per hop for the base bolt, 20% with
+  MultiShot and 30% with HyperShot, floored at 50%.
+- **ParallaxWave** — extends Psi Slash's cone to 2.1 units and fans hit foes out to the outer radius
+  over ~0.15s. Bosses take the damage but resist the displacement.
+- **Vanishing**, **Invisibility** and **Ambush Pulse** share one stealth state. Vanishing hides the
+  player for 2s when a dash begins; standing still for 5s becomes indefinite invisibility. Normal
+  enemies lose the target; bosses keep their lock. Stealth breaks only on attacks, never on taking
+  damage, and contact damage still applies. Ambush Pulse gives the attack that breaks stealth +30%
+  damage and a 0.2s stagger.
+
+Telekinesis level-up cards are repeatable three-tier families: Focus (+5/+10/+15% damage), Tempo
+(+5/+10/+15% fire rate) and Reach (+0.1/+0.25/+0.5 flat range). They are filtered to Telekinesis and
+never replace tiers in later rooms. The eight stage-clear uniques above are once-per-run and
+Telekinesis-only.
+
+> **Deferred to Slice 2:** Invisible Shield (radial, projectile-only, ~25% deflect with a pity timer
+> and bonus XP on blocked bolts) and the conditional enemy shooters that appear only while the
+> player owns it. Their flags exist in the schema but nothing authors or enables them yet.
+
+> **Tune later:** all cooldowns, ranges, damage numbers and percentages above are first-pass values.
+> The mechanics and their invariants are what this slice locks down.
+
 ### Dash
 
 A dedicated `Dash` action (Space / gamepad A) dashes the player in their current facing direction.
@@ -212,9 +263,10 @@ soft-locking the run.
 
 An upgrade can also carry a **superpower filter**. Global upgrades (mobility and vitality) have an
 empty filter and roll for every superpower. Superpower-specific effects only appear while the matching
-superpower is equipped, so a bow run never sees sword-only cards and vice versa. All projectile cards —
-Sharpened Bolts, Rapid Fire, Split Shot and Velocity — are Bow-only, so Superstrength never gets a shot
-upgrade. `PlayerStats` keeps one set of accumulated totals across superpower swaps inside Samsara, so
+superpower is equipped, so a sword run never sees spear-only cards and vice versa. The generic
+projectile cards — Sharpened Bolts, Rapid Fire, Split Shot and Velocity — are Bow-only and currently
+**unoffered**, because Bow is not selectable. Telekinesis uses its own filtered shot cards instead.
+`PlayerStats` keeps one set of accumulated totals across superpower swaps inside Samsara, so
 trying a different superpower never loses an upgrade — but entering Samsara again clears everything.
 
 `RunUpgradeState` records picks for the current run. `maxStacks: 1` makes an upgrade unique,
@@ -225,15 +277,22 @@ so action overrides are visible on the same frame the card is chosen.
 Current **level-up** upgrades:
 
 - Global: Fleet Footed, Swift Stride, Sure Footing, Phase Step, Vitality, Iron Will, Tough Skin.
-- Bow-only: Sharpened Bolts, Rapid Fire, Split Shot, Velocity, Split Arrow, Ricochet, Explosive Tip.
+- Bow-only (retained, currently unoffered): Sharpened Bolts, Rapid Fire, Split Shot, Velocity, Split
+  Arrow, Ricochet, Explosive Tip.
 - Sword-only: Longer Slash, Impact Wave, Keen Edge.
 - Spear-only: Long Reach, Broadhead, Quick Thrust.
 - Superstrength-only: Strength, Heavy Fists, Swift Punch, Critical Chance, Critical Damage, Stun
   Chance, Toughness, Vigor, Firm Grip, plus the new tiered Strength-up Low/Mid/High, Critical Hit
   Low/Mid/High and Critical Damage Low/Mid/High.
+- Telekinesis-only: Focus Low/Mid/High (+5/+10/+15% damage), Tempo Low/Mid/High (+5/+10/+15% fire
+  rate) and Reach Low/Mid/High (+0.1/+0.25/+0.5 flat range). All nine are repeatable tiers; later
+  tiers replace nothing and a new run starts from tier one.
 
-Current **stage** upgrades: the seven Superstrength-only uniques listed above. Ricochet and impact
-burst remain inert-by-default effects: they do nothing until their upgrade is taken.
+Current **stage** upgrades: the seven Superstrength-only uniques (Charge, Super Charge, Power-up,
+Hulk, Man of Steel, Northern Star Strike and Body Slam) and the eight Telekinesis-only uniques
+(Vanishing, Invisibility, Ambush Pulse, MultiShot, HyperShot, Mind Pierce, Homing Chain and
+Parallax Wave). Both sets are once per run. Ricochet and impact burst remain inert-by-default
+effects: they do nothing until their upgrade is taken.
 
 ### Formulas and caps
 
@@ -266,12 +325,12 @@ All caps live in `PlayerStats`; assets only contribute raw modifier values.
 
 Agreed choices that shape the design. Update this when a decision changes.
 
-- **Samsara and superpowers.** The run starts in a no-enemy superpower-selection room with three physical
+- **Samsara and superpowers.** The run starts in a no-enemy superpower-selection room with four physical
   pickups; the chosen superpower is locked for the run on exit. Each superpower has exactly two manual
   actions (primary/special) and never auto-fires. Sword and spear attacks get pooled one-shot hit
-  VFX (a slash and a thrust respectively); the bow stays projectile-only. Superpower-specific
-  behaviours are upgrade effects, not extra actions. The three superpowers, their six actions and the
-  effects are placeholders until the real designs and art arrive.
+  VFX (a slash and a thrust respectively). Superpower-specific behaviours are upgrade effects, not
+  extra actions. Sword and spear remain placeholders, Bow is an unoffered placeholder, and
+  Superstrength and Telekinesis are the first two real designs. Telekinesis replaces Bow in Samsara.
 - **Dash.** It uses its own button (Space / gamepad A) rather than reusing the existing Jump action.
   The upgrade effect is **+1 always-ready charge** that refills after each dash — not a global
   cooldown removal — granted by a **new Mobility upgrade** (Phase Step) instead of replacing one of
@@ -281,9 +340,20 @@ Agreed choices that shape the design. Update this when a decision changes.
   lunge and knockback, and higher inherent defense. Root/stun/knockback are separated by enemy rank;
   bosses ignore all control. Cooldowns are authored to match the placeholder animations, including
   Northern Star's doubled 3-hit animation. Super Charge **fires on release**, not on press.
+- **Telekinesis.** Second real superpower, and Bow's replacement in Samsara: spacing and control
+  instead of defense. Thought Bolt is a long-range projectile whose hit leases the foe to a 1.2-unit
+  standoff; Psi Slash is a short cone. Its pickup uses a levitating-crystal icon.
+  Unique effects are typed `PowerBehaviorDefinition` assets linked from upgrades, never magic fields
+  on the action. MultiShot/HyperShot are one cooldown and one charge; HyperShot replaces MultiShot
+  after its prerequisite. Mind Pierce charges on hold and fires on release, and is mutually exclusive
+  with enemy-to-enemy Homing Chain. Homing Chain expires when no next foe is in range and never
+  reflects off walls — geometry reflection stays Bow-only. Vanishing, Invisibility and Ambush Pulse
+  share one stealth state; attacks break stealth, damage does not, and bosses keep their lock. All
+  Telekinesis stage uniques are once per run, while its tiered level-up cards repeat. Invisible Shield
+  and conditional enemy shooters are deferred.
 - **Samsara reset.** Nothing survives a loop back to the selection room: upgrades, stats and the
-  superpower choice are all initialised. Superstrength has no door; its seven unique upgrades are once
-  per run, while the other level-up cards repeat.
+  superpower choice are all initialised. Neither real superpower has its own door; the seven
+  Superstrength and eight Telekinesis uniques are once per run, while tiered level-up cards repeat.
 - **No real jump.** Uppercut and Body Slam offset the sprite upward and move the body 1.5 units
   forward; never add a Rigidbody hop to sell the animation. Damage immunity lasts only for the
   movement window, and dash/attack immunity leases are independent so one ending cannot cancel the
@@ -299,17 +369,23 @@ Agreed choices that shape the design. Update this when a decision changes.
   `EnemyRank`; more ranks/types still to author.
 - **Category list**: Upgrades, Mobility and Vitality are the door categories; Superpowers is an
   authoring-only category. Only Upgrades has stage cards today; final categories remain to be designed.
-- **Superpowers**: sword/spear/bow and their six actions remain placeholders. Superstrength is the
-  first real design but all its numbers are provisional. Its animation frames are crude stand-ins.
+- **Superpowers**: sword/spear remain placeholder props and Bow is a retained, unoffered placeholder.
+  Superstrength and Telekinesis are the first two real designs, but all their numbers are provisional
+  and their animation frames are crude stand-ins.
 - **Tune percentages/damage later**: every Superstrength value, the defense knee/cap, crit baseline,
   stun chance and Charge/Super Charge multiplier needs a balancing pass. Do not treat the seeded
   values as final. The contact-suppression windows (0.35s Punch / 0.45s Uppercut / 0.5s Body Slam)
-  and the step distances (0.5 Punch / 1.5 Uppercut and Body Slam) are provisional too.
+  and the step distances (0.5 Punch / 1.5 Uppercut and Body Slam) are provisional too. The same
+  applies to Telekinesis' cooldowns, 9-unit bolt range, tether standoff/duration, volley counts,
+  charge scaling, homing loss and stealth windows.
 - **Observe — stun:** the 20%/50% bonus stun sits on top of a guaranteed 0.3s `Foe` root. Watch for
   perma-control before raising either number.
 - **Observe — Northern Star:** each of the three hits currently deals full damage. Track whether that
   out-damages Uppercut by too much; a per-hit ratio can be authored later.
 - **Experiment — Guard Break / hit feedback:** boss damage conversion and the crit flash are tracked
   above; keep or cut after playtests.
+- **Telekinesis Slice 2:** Invisible Shield (projectile-only deflect with a pity timer and bonus XP)
+  and the conditional enemy shooters that only appear while it is owned remain unauthored. Their
+  flags exist in the schema, but no card or spawner enables them yet.
 - **Run end / boss stages**: not modelled yet. `Boss` rank exists and is immune to control effects, but
   no boss stage is authored.

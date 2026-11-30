@@ -47,6 +47,7 @@ namespace BattleForYourSoul.EditorTools
         private const string SuperpowerDefinitionPath = "Assets/_Project/ScriptableObjects/Superpower_Default.asset";
         private const string SuperpowersFolder = "Assets/_Project/ScriptableObjects/Superpowers";
         private const string SuperpowerActionsFolder = "Assets/_Project/ScriptableObjects/Superpowers/Actions";
+        private const string PowerBehaviorsFolder = "Assets/_Project/ScriptableObjects/Superpowers/Behaviors";
         private const string EnemyDefinitionPath = "Assets/_Project/ScriptableObjects/Enemy_Grunt.asset";
         private const string PlayerDefinitionPath = "Assets/_Project/ScriptableObjects/Player_Default.asset";
         private const string ProgressionDefinitionPath = "Assets/_Project/ScriptableObjects/Progression_Default.asset";
@@ -70,6 +71,7 @@ namespace BattleForYourSoul.EditorTools
         private const string SpearSpritePath = "Assets/_Project/Art/Items/Superpower_Spear.png";
         private const string BowSpritePath = "Assets/_Project/Art/Items/Superpower_Bow.png";
         private const string FistsSpritePath = "Assets/_Project/Art/Items/Superpower_Fists.png";
+        private const string TelekinesisSpritePath = "Assets/_Project/Art/Items/Superpower_Telekinesis.png";
         private const string UpgradeIconSpritePath = "Assets/_Project/Art/UI/Upgrade_Icon.png";
         private const string DoorClosedSpritePath = "Assets/_Project/Art/Environment/Door_Closed.png";
         private const string DoorOpenSpritePath = "Assets/_Project/Art/Environment/Door_Open.png";
@@ -93,7 +95,12 @@ namespace BattleForYourSoul.EditorTools
             GameSettings settings = EnsureSettings();
             SuperpowerActions actions = EnsureSuperpowerActions();
             SuperpowerDefinition[] superpowers = EnsureSuperpowers(actions);
-            int superstrengthIndex = superpowers.Length > 0 ? superpowers.Length - 1 : 0;
+            // Samsara offers four props. Telekinesis replaces Bow in the old Bow slot; Bow assets and
+            // its filtered upgrades stay authored for later, but Bow is not selectable this run.
+            SuperpowerDefinition[] selectableSuperpowers = SelectableSuperpowers(superpowers);
+            int superstrengthIndex = SuperpowerIndexById(superpowers, "superstrength");
+            int telekinesisIndex = SuperpowerIndexById(superpowers, "telekinesis");
+            PowerBehaviors behaviors = EnsurePowerBehaviors();
             EnsureLegacySuperpowerDefinition(actions);
             EnemyDefinition enemyDefinition = EnsureEnemyDefinition();
             PlayerDefinition playerDefinition = EnsurePlayerDefinition(superpowers.Length > 0 ? superpowers[0] : null);
@@ -102,7 +109,8 @@ namespace BattleForYourSoul.EditorTools
 
             var categories = EnsureUpgradeCategories();
             UpgradeDefinition[] upgrades = EnsureUpgrades(
-                categories.upgrades, categories.mobility, categories.vitality, categories.superpowers, superpowers, actions, superstrengthIndex);
+                categories.upgrades, categories.mobility, categories.vitality, categories.superpowers, superpowers, actions,
+                superstrengthIndex, telekinesisIndex, behaviors);
             UpgradePool upgradePool = EnsureUpgradePool(upgrades);
             StageDefinition[] stages = EnsureStages(enemyDefinition);
             StageProgression stageProgression = EnsureStageProgression(stages);
@@ -126,7 +134,8 @@ namespace BattleForYourSoul.EditorTools
             player.name = "Player";
             player.transform.position = new Vector3(settings.RoomEntrance.x, settings.RoomEntrance.y, 0f);
 
-            (EnemySpawner spawner, SuperpowerSelection selection) = BuildCombat(player, enemyDefinition, enemyPrefab, projectilePrefab, attackVfxPrefab, superpowers, settings);
+            (EnemySpawner spawner, SuperpowerSelection selection) = BuildCombat(
+                player, enemyDefinition, enemyPrefab, projectilePrefab, attackVfxPrefab, selectableSuperpowers, settings, behaviors.Tether);
             (Experience experience, LevelDirector levelDirector) = BuildProgression(player, spawner, scaling, progression, stageProgression, playerDefinition, selection);
 
             StageDoor[] doors = BuildDoors(environment.transform, settings, categories, levelDirector);
@@ -168,8 +177,9 @@ namespace BattleForYourSoul.EditorTools
                 return settings;
             }
 
-            // There are three category doors. Pedestals still need four slots, one per superpower,
-            // including Superstrength. Keep any authored positions and only trim an obsolete 4th door.
+            // There are three category doors. Pedestals need one slot per superpower, including
+            // Superstrength and Telekinesis. Keep any authored positions and only trim an obsolete
+            // 4th door.
             var serialized = new SerializedObject(settings);
             var defaultDoors = new[]
             {
@@ -216,6 +226,7 @@ namespace BattleForYourSoul.EditorTools
                 new Vector2(-1.8f, -1.8f),
                 new Vector2(1.8f, -1.8f),
                 new Vector2(5.2f, -1f),
+                new Vector2(0f, -2.7f),
             };
             SerializedProperty pedestals = serialized.FindProperty("superpowerPedestalPositions");
             bool changedPedestals = false;
@@ -473,6 +484,8 @@ namespace BattleForYourSoul.EditorTools
             public SuperpowerActionDefinition Uppercut;
             public SuperpowerActionDefinition NorthernStar;
             public SuperpowerActionDefinition BodySlam;
+            public SuperpowerActionDefinition ThoughtBolt;
+            public SuperpowerActionDefinition PsiSlash;
         }
 
         private struct AnimationSeed
@@ -538,6 +551,8 @@ namespace BattleForYourSoul.EditorTools
             paths.AddRange(Anim("Spear_Sweep", 3));
             paths.AddRange(Anim("Bow_Shot", 2));
             paths.AddRange(Anim("Bow_Spread", 3));
+            paths.AddRange(Anim("Telekinesis_Bolt", 2));
+            paths.AddRange(Anim("Telekinesis_Slash", 2));
             return paths.ToArray();
         }
 
@@ -666,6 +681,31 @@ namespace BattleForYourSoul.EditorTools
                     {
                         FramePaths = Anim("BodySlam", 5), FrameDuration = 0.34f,
                         HopOffset = new Vector2(0f, 0.7f), LungeDistance = 1.5f, LungeDuration = 0.6f,
+                    },
+                }),
+
+                // Telekinesis. Thought Bolt reaches far and applies the inherent Kinetic Tether;
+                // Psi Slash is the close cone that Parallax Wave extends.
+                ThoughtBolt = EnsureSuperpowerAction(new ActionSeed
+                {
+                    FileName = "Action_Telekinesis_ThoughtBolt", DisplayName = "Thought Bolt", Shape = SuperpowerAttackShape.Projectile,
+                    Cooldown = 0.4f, Damage = 2f, Range = 9f, ArcDegrees = 360f, LineWidth = 0.4f,
+                    HitCount = 1, ProjectilesPerShot = 1, ProjectileSpeed = 13f, ProjectileLifetime = 1.2f,
+                    ProjectileSpritePath = ProjectileSpritePath,
+                    HitVfxSpritePath = ProjectileSpritePath, HitVfxColor = new Color32(176, 208, 255, 255),
+                    HitVfxSize = 0.9f, HitVfxDuration = 0.14f,
+                    Animation = new AnimationSeed { FramePaths = Anim("Telekinesis_Bolt", 2), FrameDuration = 0.16f },
+                }),
+                PsiSlash = EnsureSuperpowerAction(new ActionSeed
+                {
+                    FileName = "Action_Telekinesis_PsiSlash", DisplayName = "Psi Slash", Shape = SuperpowerAttackShape.MeleeArc,
+                    Cooldown = 1.5f, Damage = 3f, Range = 1.6f, ArcDegrees = 120f, LineWidth = 0.4f,
+                    HitCount = 1,
+                    HitVfxSpritePath = SlashVfxSpritePath, HitVfxColor = new Color32(192, 168, 255, 255),
+                    HitVfxSize = 1.8f, HitVfxDuration = 0.2f, HitVfxSweep = 100f,
+                    Animation = new AnimationSeed
+                    {
+                        FramePaths = Anim("Telekinesis_Slash", 2), FrameDuration = 0.3f, LungeDuration = 0.3f,
                     },
                 }),
             };
@@ -847,7 +887,133 @@ namespace BattleForYourSoul.EditorTools
                 EnsureSuperpower("Superpower_Superstrength", "superstrength", "Superstrength",
                     "Fast fists, a rooting punch and an Uppercut. Higher inherent defense.",
                     FistsSpritePath, actions.Punch, actions.Uppercut, 12f),
+                EnsureSuperpower("Superpower_Telekinesis", "telekinesis", "Telekinesis",
+                    "Long-range Thought Bolts that tether foes, plus a close Psi Slash.",
+                    TelekinesisSpritePath, actions.ThoughtBolt, actions.PsiSlash),
             };
+        }
+
+        /// <summary>All Telekinesis behaviour assets. Only the upgrade that grants a behaviour
+        /// links its profile; runtime reads the numbers from the profile, never from magic fields.
+        /// </summary>
+        private struct PowerBehaviors
+        {
+            public PowerBehaviorDefinition Tether;
+            public PowerBehaviorDefinition Vanishing;
+            public PowerBehaviorDefinition IdleInvisibility;
+            public PowerBehaviorDefinition AmbushPulse;
+            public PowerBehaviorDefinition MultiShot;
+            public PowerBehaviorDefinition HyperShot;
+            public PowerBehaviorDefinition MindPierce;
+            public PowerBehaviorDefinition HomingChain;
+            public PowerBehaviorDefinition ParallaxWave;
+        }
+
+        private static PowerBehaviors EnsurePowerBehaviors()
+        {
+            EnsureFolder(PowerBehaviorsFolder);
+
+            return new PowerBehaviors
+            {
+                Tether = EnsurePowerBehavior("Behavior_KineticTether", "kinetic-tether", PowerBehaviorKind.KineticTether,
+                    standoffDistance: 1.2f, tetherDuration: 0.25f),
+                Vanishing = EnsurePowerBehavior("Behavior_Vanishing", "vanishing", PowerBehaviorKind.Vanishing,
+                    duration: 2f),
+                IdleInvisibility = EnsurePowerBehavior("Behavior_IdleInvisibility", "idle-invisibility", PowerBehaviorKind.IdleInvisibility,
+                    duration: 5f),
+                AmbushPulse = EnsurePowerBehavior("Behavior_AmbushPulse", "ambush-pulse", PowerBehaviorKind.AmbushPulse,
+                    maxMultiplier: 1.3f, staggerDuration: 0.2f),
+                MultiShot = EnsurePowerBehavior("Behavior_MultiShot", "multi-shot", PowerBehaviorKind.MultiShot,
+                    projectileCount: 3, spreadDegrees: 24f, volleyDamageMultiplier: 1f),
+                HyperShot = EnsurePowerBehavior("Behavior_HyperShot", "hyper-shot", PowerBehaviorKind.HyperShot,
+                    projectileCount: 8, spreadDegrees: 360f, volleyDamageMultiplier: 0.6f),
+                MindPierce = EnsurePowerBehavior("Behavior_MindPierce", "mind-pierce", PowerBehaviorKind.MindPierce,
+                    chargeDuration: 0.8f, minMultiplier: 0.5f, maxMultiplier: 1.5f,
+                    falloffPerHit: 0.1f, minDamageMultiplier: 0.5f, pierceCount: 4),
+                HomingChain = EnsurePowerBehavior("Behavior_HomingChain", "homing-chain", PowerBehaviorKind.HomingChain,
+                    maxHops: 3, searchRadius: 4f, falloffPerHit: 0.1f, minDamageMultiplier: 0.5f),
+                ParallaxWave = EnsurePowerBehavior("Behavior_ParallaxWave", "parallax-wave", PowerBehaviorKind.ParallaxWave,
+                    duration: 0.15f, rangeBonus: 0.5f, radius: 2.1f),
+            };
+        }
+
+        private static PowerBehaviorDefinition EnsurePowerBehavior(
+            string fileName,
+            string id,
+            PowerBehaviorKind kind,
+            float duration = 1f,
+            float chargeDuration = 0.8f,
+            float minMultiplier = 0.5f,
+            float maxMultiplier = 1.5f,
+            int projectileCount = 3,
+            float spreadDegrees = 24f,
+            int maxHops = 3,
+            float falloffPerHit = 0.1f,
+            float minDamageMultiplier = 0.5f,
+            float searchRadius = 4f,
+            float standoffDistance = 1.2f,
+            float staggerDuration = 0.2f,
+            float volleyDamageMultiplier = 1f,
+            int pierceCount = 1,
+            float tetherDuration = 0.25f,
+            float rangeBonus = 0f,
+            float radius = 1f)
+        {
+            string path = $"{PowerBehaviorsFolder}/{fileName}.asset";
+            var (behavior, created) = EnsureAsset<PowerBehaviorDefinition>(path);
+            if (!created)
+            {
+                // Profiles are immutable authoring data: never overwrite a designer's tuning. Only
+                // repair an identity that predates the typed schema.
+                var backfill = new SerializedObject(behavior);
+                bool changed = false;
+                if (backfill.FindProperty("kind").enumValueIndex == 0 && kind != 0)
+                {
+                    backfill.FindProperty("kind").enumValueIndex = (int)kind;
+                    changed = true;
+                }
+
+                SerializedProperty idProp = backfill.FindProperty("id");
+                if (string.IsNullOrEmpty(idProp.stringValue))
+                {
+                    idProp.stringValue = id;
+                    changed = true;
+                }
+
+                if (changed)
+                {
+                    backfill.ApplyModifiedPropertiesWithoutUndo();
+                    EditorUtility.SetDirty(behavior);
+                    AssetDatabase.SaveAssets();
+                }
+
+                return behavior;
+            }
+
+            var serialized = new SerializedObject(behavior);
+            serialized.FindProperty("id").stringValue = id;
+            serialized.FindProperty("kind").enumValueIndex = (int)kind;
+            serialized.FindProperty("duration").floatValue = duration;
+            serialized.FindProperty("chargeDuration").floatValue = chargeDuration;
+            serialized.FindProperty("minMultiplier").floatValue = minMultiplier;
+            serialized.FindProperty("maxMultiplier").floatValue = maxMultiplier;
+            serialized.FindProperty("projectileCount").intValue = projectileCount;
+            serialized.FindProperty("spreadDegrees").floatValue = spreadDegrees;
+            serialized.FindProperty("maxHops").intValue = maxHops;
+            serialized.FindProperty("falloffPerHit").floatValue = falloffPerHit;
+            serialized.FindProperty("minDamageMultiplier").floatValue = minDamageMultiplier;
+            serialized.FindProperty("searchRadius").floatValue = searchRadius;
+            serialized.FindProperty("standoffDistance").floatValue = standoffDistance;
+            serialized.FindProperty("staggerDuration").floatValue = staggerDuration;
+            serialized.FindProperty("volleyDamageMultiplier").floatValue = volleyDamageMultiplier;
+            serialized.FindProperty("pierceCount").intValue = pierceCount;
+            serialized.FindProperty("tetherDuration").floatValue = tetherDuration;
+            serialized.FindProperty("rangeBonus").floatValue = rangeBonus;
+            serialized.FindProperty("radius").floatValue = radius;
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+            EditorUtility.SetDirty(behavior);
+            AssetDatabase.SaveAssets();
+            return behavior;
         }
 
         private static SuperpowerDefinition EnsureSuperpower(
@@ -988,12 +1154,15 @@ namespace BattleForYourSoul.EditorTools
             UpgradeCategoryDefinition superpowersCategory,
             SuperpowerDefinition[] superpowers,
             SuperpowerActions actions,
-            int superstrengthIndex)
+            int superstrengthIndex,
+            int telekinesisIndex,
+            PowerBehaviors behaviors)
         {
             EnsureFolder(UpgradesFolder);
             Sprite icon = LoadSprite(UpgradeIconSpritePath);
-            SuperpowerDefinition[] bow = FilterSuperpower(superpowers, 2);
+            SuperpowerDefinition[] bow = FilterSuperpower(superpowers, SuperpowerIndexById(superpowers, "bow"));
             SuperpowerDefinition[] strength = FilterSuperpower(superpowers, superstrengthIndex);
+            SuperpowerDefinition[] telekinesis = FilterSuperpower(superpowers, telekinesisIndex);
 
             var upgrades = new[]
             {
@@ -1122,6 +1291,95 @@ namespace BattleForYourSoul.EditorTools
                     SuperpowerFilter = strength, MaxStacks = 1,
                     SpecialOverride = actions.BodySlam,
                 }),
+
+                // Telekinesis stage-clear uniques. Each grants exactly one typed behaviour and links
+                // its profile; Invisible Shield and enemy shooters are deliberately deferred.
+                EnsureRichUpgrade(new UpgradeSeed
+                {
+                    FileName = "Upgrade_Vanishing", Id = "vanishing", DisplayName = "Vanishing",
+                    Description = "Dashing hides you for 2 seconds. Normal enemies lose your trail.",
+                    Color = new Color32(148, 176, 244, 255), Icon = icon, Source = UpgradeSource.StageClear, Category = superpowersCategory,
+                    SuperpowerFilter = telekinesis, MaxStacks = 1,
+                    Behavior = SuperpowerUpgradeBehavior.Vanishing, BehaviorProfile = behaviors.Vanishing,
+                }),
+                EnsureRichUpgrade(new UpgradeSeed
+                {
+                    FileName = "Upgrade_IdleInvisibility", Id = "idle-invisibility", DisplayName = "Invisibility",
+                    Description = "Stand still for 5 seconds to become invisible. Attacking reveals you.",
+                    Color = new Color32(168, 196, 252, 255), Icon = icon, Source = UpgradeSource.StageClear, Category = superpowersCategory,
+                    SuperpowerFilter = telekinesis, MaxStacks = 1,
+                    Behavior = SuperpowerUpgradeBehavior.IdleInvisibility, BehaviorProfile = behaviors.IdleInvisibility,
+                }),
+                EnsureRichUpgrade(new UpgradeSeed
+                {
+                    FileName = "Upgrade_AmbushPulse", Id = "ambush-pulse", DisplayName = "Ambush Pulse",
+                    Description = "An attack that breaks stealth deals 30% more damage and staggers.",
+                    Color = new Color32(192, 152, 248, 255), Icon = icon, Source = UpgradeSource.StageClear, Category = superpowersCategory,
+                    SuperpowerFilter = telekinesis, MaxStacks = 1,
+                    Behavior = SuperpowerUpgradeBehavior.AmbushPulse, BehaviorProfile = behaviors.AmbushPulse,
+                }),
+                EnsureRichUpgrade(new UpgradeSeed
+                {
+                    FileName = "Upgrade_MultiShot", Id = "multi-shot", DisplayName = "MultiShot",
+                    Description = "Thought Bolt fires three bolts in a tight spread.",
+                    Color = new Color32(132, 216, 248, 255), Icon = icon, Source = UpgradeSource.StageClear, Category = superpowersCategory,
+                    SuperpowerFilter = telekinesis, MaxStacks = 1,
+                    Behavior = SuperpowerUpgradeBehavior.MultiShot, BehaviorProfile = behaviors.MultiShot,
+                }),
+                EnsureRichUpgrade(new UpgradeSeed
+                {
+                    FileName = "Upgrade_HyperShot", Id = "hyper-shot", DisplayName = "HyperShot",
+                    Description = "Replace MultiShot with eight bolts in a ring at 60% damage each.",
+                    Color = new Color32(108, 232, 236, 255), Icon = icon, Source = UpgradeSource.StageClear, Category = superpowersCategory,
+                    SuperpowerFilter = telekinesis, MaxStacks = 1,
+                    Behavior = SuperpowerUpgradeBehavior.HyperShot, BehaviorProfile = behaviors.HyperShot,
+                    Requires = new[] { UpgradeAsset("Upgrade_MultiShot") },
+                }),
+                EnsureRichUpgrade(new UpgradeSeed
+                {
+                    FileName = "Upgrade_MindPierce", Id = "mind-pierce", DisplayName = "Mind Pierce",
+                    Description = "Hold Thought Bolt up to 0.8s for up to 150% range and damage. Pierces with falloff.",
+                    Color = new Color32(176, 144, 252, 255), Icon = icon, Source = UpgradeSource.StageClear, Category = superpowersCategory,
+                    SuperpowerFilter = telekinesis, MaxStacks = 1, ExclusiveGroup = "telekinesis-trajectory",
+                    Behavior = SuperpowerUpgradeBehavior.MindPierce, BehaviorProfile = behaviors.MindPierce,
+                }),
+                EnsureRichUpgrade(new UpgradeSeed
+                {
+                    FileName = "Upgrade_HomingChain", Id = "homing-chain", DisplayName = "Homing Chain",
+                    Description = "Thought Bolts seek the next foe after a hit, losing damage per hop.",
+                    Color = new Color32(144, 244, 200, 255), Icon = icon, Source = UpgradeSource.StageClear, Category = superpowersCategory,
+                    SuperpowerFilter = telekinesis, MaxStacks = 1, ExclusiveGroup = "telekinesis-trajectory",
+                    Behavior = SuperpowerUpgradeBehavior.HomingChain, BehaviorProfile = behaviors.HomingChain,
+                }),
+                EnsureRichUpgrade(new UpgradeSeed
+                {
+                    FileName = "Upgrade_ParallaxWave", Id = "parallax-wave", DisplayName = "Parallax Wave",
+                    Description = "Psi Slash reaches further and fans hit foes out to the edge of the cone. Bosses resist.",
+                    Color = new Color32(216, 164, 252, 255), Icon = icon, Source = UpgradeSource.StageClear, Category = superpowersCategory,
+                    SuperpowerFilter = telekinesis, MaxStacks = 1,
+                    Behavior = SuperpowerUpgradeBehavior.ParallaxWave, BehaviorProfile = behaviors.ParallaxWave,
+                }),
+
+                // Tiered Telekinesis level-up cards. Repeatable, filtered to this superpower, and
+                // never offered as stage-clear rewards.
+                EnsureUpgrade("Upgrade_Telekinesis_Focus_Low", "telekinesis-focus-low", "Focus Low", "Thought Bolt deals 5% more damage.",
+                    new Color32(176, 144, 252, 255), icon, superpowersCategory, UpgradeStat.DamagePercent, 5f, telekinesis),
+                EnsureUpgrade("Upgrade_Telekinesis_Focus_Mid", "telekinesis-focus-mid", "Focus Mid", "Thought Bolt deals 10% more damage.",
+                    new Color32(188, 152, 252, 255), icon, superpowersCategory, UpgradeStat.DamagePercent, 10f, telekinesis),
+                EnsureUpgrade("Upgrade_Telekinesis_Focus_High", "telekinesis-focus-high", "Focus High", "Thought Bolt deals 15% more damage.",
+                    new Color32(200, 160, 252, 255), icon, superpowersCategory, UpgradeStat.DamagePercent, 15f, telekinesis),
+                EnsureUpgrade("Upgrade_Telekinesis_Tempo_Low", "telekinesis-tempo-low", "Tempo Low", "Attacks recover 5% faster.",
+                    new Color32(132, 216, 248, 255), icon, superpowersCategory, UpgradeStat.FireRatePercent, 5f, telekinesis),
+                EnsureUpgrade("Upgrade_Telekinesis_Tempo_Mid", "telekinesis-tempo-mid", "Tempo Mid", "Attacks recover 10% faster.",
+                    new Color32(144, 228, 250, 255), icon, superpowersCategory, UpgradeStat.FireRatePercent, 10f, telekinesis),
+                EnsureUpgrade("Upgrade_Telekinesis_Tempo_High", "telekinesis-tempo-high", "Tempo High", "Attacks recover 15% faster.",
+                    new Color32(156, 240, 252, 255), icon, superpowersCategory, UpgradeStat.FireRatePercent, 15f, telekinesis),
+                EnsureUpgrade("Upgrade_Telekinesis_Reach_Low", "telekinesis-reach-low", "Reach Low", "Attacks reach 0.1 blocks further.",
+                    new Color32(168, 196, 252, 255), icon, superpowersCategory, UpgradeStat.RangeFlat, 0.1f, telekinesis),
+                EnsureUpgrade("Upgrade_Telekinesis_Reach_Mid", "telekinesis-reach-mid", "Reach Mid", "Attacks reach 0.25 blocks further.",
+                    new Color32(180, 208, 252, 255), icon, superpowersCategory, UpgradeStat.RangeFlat, 0.25f, telekinesis),
+                EnsureUpgrade("Upgrade_Telekinesis_Reach_High", "telekinesis-reach-high", "Reach High", "Attacks reach 0.5 blocks further.",
+                    new Color32(192, 220, 252, 255), icon, superpowersCategory, UpgradeStat.RangeFlat, 0.5f, telekinesis),
             };
 
             return upgrades;
@@ -1129,7 +1387,49 @@ namespace BattleForYourSoul.EditorTools
 
         private static SuperpowerDefinition[] FilterSuperpower(SuperpowerDefinition[] superpowers, int index)
         {
-            return superpowers != null && index < superpowers.Length ? new[] { superpowers[index] } : new SuperpowerDefinition[0];
+            return superpowers != null && index >= 0 && index < superpowers.Length
+                ? new[] { superpowers[index] }
+                : new SuperpowerDefinition[0];
+        }
+
+        /// <summary>
+        /// The four props actually offered in Samsara. Telekinesis deliberately takes Bow's old slot
+        /// (third pedestal), so it is visible on the far side of the room instead of on the spawn point.
+        /// </summary>
+        private static SuperpowerDefinition[] SelectableSuperpowers(SuperpowerDefinition[] superpowers)
+        {
+            string[] order = { "sword", "spear", "telekinesis", "superstrength" };
+            var selected = new List<SuperpowerDefinition>(order.Length);
+            for (int i = 0; i < order.Length; i++)
+            {
+                int index = SuperpowerIndexById(superpowers, order[i]);
+                if (index >= 0)
+                {
+                    selected.Add(superpowers[index]);
+                }
+            }
+
+            return selected.ToArray();
+        }
+
+        /// <summary>Finds a superpower by its authored id, so appending a new power never shifts
+        /// another power's upgrade filter to the wrong index.</summary>
+        private static int SuperpowerIndexById(SuperpowerDefinition[] superpowers, string id)
+        {
+            if (superpowers == null)
+            {
+                return -1;
+            }
+
+            for (int i = 0; i < superpowers.Length; i++)
+            {
+                if (superpowers[i] != null && string.Equals(superpowers[i].Id, id, System.StringComparison.OrdinalIgnoreCase))
+                {
+                    return i;
+                }
+            }
+
+            return -1;
         }
 
         private static UpgradeDefinition UpgradeAsset(string fileName)
@@ -1150,6 +1450,7 @@ namespace BattleForYourSoul.EditorTools
             public SuperpowerDefinition[] SuperpowerFilter;
             public StatModifier[] Modifiers;
             public SuperpowerUpgradeBehavior Behavior;
+            public PowerBehaviorDefinition BehaviorProfile;
             public int MaxStacks;
             public string ExclusiveGroup;
             public UpgradeDefinition[] Requires;
@@ -1184,6 +1485,10 @@ namespace BattleForYourSoul.EditorTools
                 {
                     behavior.intValue = (int)seed.Behavior;
                 }
+
+                // Unique behaviour profiles were added after the first generated upgrades, so an
+                // existing asset that already has the flag but no profile must receive its numbers.
+                SeedReferenceIfMissing(backfill.FindProperty("behaviorProfile"), seed.BehaviorProfile);
 
                 SerializedProperty source = backfill.FindProperty("source");
                 if (source.intValue == (int)UpgradeSource.LevelUp && seed.Source != UpgradeSource.LevelUp)
@@ -1234,6 +1539,7 @@ namespace BattleForYourSoul.EditorTools
             serialized.FindProperty("maxStacks").intValue = seed.MaxStacks;
             serialized.FindProperty("exclusiveGroup").stringValue = seed.ExclusiveGroup ?? "";
             serialized.FindProperty("behavior").intValue = (int)seed.Behavior;
+            serialized.FindProperty("behaviorProfile").objectReferenceValue = seed.BehaviorProfile;
             serialized.FindProperty("source").intValue = (int)seed.Source;
 
             SerializedProperty modifiers = serialized.FindProperty("modifiers");
@@ -1533,6 +1839,7 @@ namespace BattleForYourSoul.EditorTools
                            LoadSprite(SpearSpritePath) == null ||
                            LoadSprite(BowSpritePath) == null ||
                            LoadSprite(FistsSpritePath) == null ||
+                           LoadSprite(TelekinesisSpritePath) == null ||
                            LoadSprite(ArrowSpritePath) == null ||
                            LoadSprite(SlashVfxSpritePath) == null ||
                            LoadSprite(ThrustVfxSpritePath) == null;
@@ -1666,8 +1973,9 @@ namespace BattleForYourSoul.EditorTools
             GameObject enemyPrefab,
             GameObject projectilePrefab,
             GameObject attackVfxPrefab,
-            SuperpowerDefinition[] superpowers,
-            GameSettings settings)
+            SuperpowerDefinition[] selectableSuperpowers,
+            GameSettings settings,
+            PowerBehaviorDefinition tetherProfile)
         {
             var registryGo = new GameObject("Enemy Registry");
             var registry = registryGo.AddComponent<EnemyRegistry>();
@@ -1695,15 +2003,27 @@ namespace BattleForYourSoul.EditorTools
             SetSerializedReference(superpower, "health", player.GetComponent<Health>());
             SetSerializedReference(superpower, "bodyCollider", player.GetComponent<Collider2D>());
             SetSerializedReference(superpower, "enemyRegistry", registry);
+            SetSerializedReference(superpower, "dash", dash);
+
+            // Telekinesis runtime atoms. Stealth reads the registry to hide the player from normal
+            // foes; the tether owns short-lived movement leases on struck enemies.
+            var stealth = player.AddComponent<StealthController>();
+            SetSerializedReference(stealth, "dash", dash);
+            SetSerializedReference(stealth, "enemyRegistry", registry);
+
+            var tether = player.AddComponent<KineticTether>();
+            SetSerializedReference(superpower, "stealth", stealth);
+            SetSerializedReference(superpower, "kineticTether", tether);
+            SetSerializedReference(superpower, "tetherProfile", tetherProfile);
 
             var selectionGo = new GameObject("Superpower Selection");
             var selection = selectionGo.AddComponent<SuperpowerSelection>();
-            SetSerializedArray(selection, "superpowers", superpowers ?? new SuperpowerDefinition[0]);
+            SetSerializedArray(selection, "superpowers", selectableSuperpowers ?? new SuperpowerDefinition[0]);
             SetSerializedReference(selection, "controller", superpower);
 
             var pickupsRoot = new GameObject("Superpower Pickups");
             SetSerializedReference(selection, "pickupsRoot", pickupsRoot);
-            BuildSuperpowerPickups(pickupsRoot.transform, settings, superpowers, selection);
+            BuildSuperpowerPickups(pickupsRoot.transform, settings, selectableSuperpowers, selection);
 
             return (spawner, selection);
         }
@@ -1719,7 +2039,8 @@ namespace BattleForYourSoul.EditorTools
                 return;
             }
 
-            if (LoadSprite(SwordSpritePath) == null || LoadSprite(SpearSpritePath) == null || LoadSprite(BowSpritePath) == null)
+            if (LoadSprite(SwordSpritePath) == null || LoadSprite(SpearSpritePath) == null ||
+                LoadSprite(FistsSpritePath) == null || LoadSprite(TelekinesisSpritePath) == null)
             {
                 PlaceholderArtGenerator.GenerateAll();
             }
@@ -1735,6 +2056,7 @@ namespace BattleForYourSoul.EditorTools
                     new Vector2(-1.8f, -1.8f),
                     new Vector2(1.8f, -1.8f),
                     new Vector2(5.2f, -1f),
+                    new Vector2(0f, -2.7f),
                 };
                 count = authored.Count;
             }
@@ -1812,6 +2134,9 @@ namespace BattleForYourSoul.EditorTools
             SetSerializedReference(stats, "superpowerSelection", selection);
             SetSerializedReference(stats, "runUpgrades", player.GetComponent<RunUpgradeState>());
 
+            var stealth = player.GetComponent<StealthController>();
+            SetSerializedReference(stealth, "stats", stats);
+
             var dash = player.GetComponent<PlayerDash>();
             SetSerializedReference(dash, "stats", stats);
             SetSerializedReference(dash, "superpowers", player.GetComponent<SuperpowerController>());
@@ -1829,6 +2154,7 @@ namespace BattleForYourSoul.EditorTools
             SetSerializedReference(visuals, "movement", player.GetComponent<PlayerMovement>());
             SetSerializedReference(visuals, "stats", stats);
             SetSerializedReference(visuals, "health", player.GetComponent<Health>());
+            SetSerializedReference(visuals, "stealth", stealth);
 
             // The stage owns the monster level and feeds it to the spawner; the director listens to
             // room-clear events and owns door/advance state. Remaining references are wired once the

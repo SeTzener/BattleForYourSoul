@@ -424,6 +424,31 @@ namespace BattleForYourSoul.EditorTools
             FillRect(fist, 16, 16, 4, 8, 8, 1, skinShade);
             FillRect(fist, 16, 16, 5, 12, 6, 2, wrap);
             WriteSprite("Assets/_Project/Art/Items/Superpower_Fists.png", fist, 16, 16, SpriteAlignment.BottomCenter);
+
+            // Telekinesis: a levitating crystal pushed by visible force arcs. Distinct from the
+            // old mind's eye so the pickup reads at a glance on the pedestal.
+            var mind = new Color32[16 * 16];
+            var aura = new Color32(124, 104, 236, 90);
+            var shadow = new Color32(104, 88, 196, 255);
+            var crystal = new Color32(176, 208, 255, 255);
+            var highlight = new Color32(238, 248, 255, 255);
+            var force = new Color32(196, 168, 252, 210);
+            var spark = new Color32(252, 232, 148, 255);
+
+            FillDiamond(mind, 16, 16, 8, 8, 6, 6, aura);
+            FillDiamond(mind, 16, 16, 8, 7, 3, 4, shadow);
+            FillDiamond(mind, 16, 16, 8, 8, 2, 3, crystal);
+            FillRect(mind, 16, 16, 8, 10, 1, 2, highlight);
+            FillRect(mind, 16, 16, 7, 9, 1, 1, highlight);
+            FillRect(mind, 16, 16, 1, 5, 2, 1, force);
+            FillRect(mind, 16, 16, 0, 6, 2, 1, force);
+            FillRect(mind, 16, 16, 1, 7, 2, 1, force);
+            FillRect(mind, 16, 16, 13, 5, 2, 1, force);
+            FillRect(mind, 16, 16, 14, 6, 2, 1, force);
+            FillRect(mind, 16, 16, 13, 7, 2, 1, force);
+            FillRect(mind, 16, 16, 3, 12, 1, 2, spark);
+            FillRect(mind, 16, 16, 12, 11, 1, 2, spark);
+            WriteSprite("Assets/_Project/Art/Items/Superpower_Telekinesis.png", mind, 16, 16, SpriteAlignment.BottomCenter);
         }
 
         /// <summary>
@@ -562,6 +587,13 @@ namespace BattleForYourSoul.EditorTools
                 new Pose { LeadReach = 2, LeadRise = 3, TrailReach = 3, TrailRise = 1, Accent = gold },
                 new Pose { LeadReach = 4, LeadRise = 4, TrailReach = 4, TrailRise = 2, Accent = gold },
                 new Pose { LeadReach = 3, LeadRise = 5, TrailReach = 5, TrailRise = 3, Accent = gold });
+            var psi = new Color32(176, 144, 252, 255);
+            Frames("Telekinesis_Bolt",
+                new Pose { LeadReach = 3, LeadRise = 2, Accent = psi },
+                new Pose { LeadReach = 6, LeadRise = 3, Accent = psi });
+            Frames("Telekinesis_Slash",
+                new Pose { LeadReach = 4, LeadRise = 4, TrailReach = 3, TrailRise = 2, Accent = psi },
+                new Pose { LeadReach = 6, LeadRise = -1, TrailReach = 5, TrailRise = 1, Accent = psi });
         }
 
         private static void WritePose(string path, Pose pose, Color32 skin, Color32 shirt, Color32 pants, Color32 boot)

@@ -1,3 +1,4 @@
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
@@ -16,13 +17,17 @@ namespace BattleForYourSoul.Superpowers
     /// from the player's movement component. Melee and line attacks use non-allocating physics
     /// queries; projectile attacks use the pooled <see cref="Projectile"/> prefab.
     ///
-    /// Cooldowns are authored to match the placeholder animations. Multi-hit actions roll damage,
-    /// crit and on-hit effects separately for every frame, and clear their hit set between frames so
-    /// the same foe can be hit more than once.
+    /// Telekinesis layers hold-to-charge, pierce, homing chains and Kinetic Tether on top of the same
+    /// action pipeline. Those effects live in typed <see cref="PowerBehaviorDefinition"/> assets, so
+    /// this class only reads active flags and never guesses at upgrade-specific numbers.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class SuperpowerController : MonoBehaviour
     {
+        private const string TelekinesisId = "telekinesis";
+        private const float DefaultTetherStandoff = 1.2f;
+        private const float DefaultTetherDuration = 0.25f;
+
         [Header("Definition")]
         [SerializeField] private SuperpowerDefinition definition;
 
@@ -37,6 +42,13 @@ namespace BattleForYourSoul.Superpowers
         [SerializeField] private Health health;
         [SerializeField] private Collider2D bodyCollider;
         [SerializeField] private EnemyRegistry enemyRegistry;
+        [SerializeField] private PlayerDash dash;
+        [SerializeField] private StealthController stealth;
+        [SerializeField] private KineticTether kineticTether;
+
+        [Header("Telekinesis")]
+        [SerializeField] private PowerBehaviorDefinition tetherProfile;
+        [SerializeField] private LineRenderer chargePreview;
 
         [Header("Hit VFX")]
         [SerializeField] private AttackVfx attackVfxPrefab;
@@ -45,6 +57,34 @@ namespace BattleForYourSoul.Superpowers
         [Header("Pool")]
         [SerializeField, Min(0)] private int prewarmCount = 24;
         [SerializeField, Min(1)] private int maxPoolSize = 256;
+
+        /// <summary>Per-attack data derived from active behaviours. Never stored on an action asset.</summary>
+        private struct AttackContext
+        {
+            public float DamageMultiplier;
+            public float RangeMultiplier;
+            public float RangeBonus;
+            public float StaggerDuration;
+            public int VolleyCount;
+            public float VolleySpread;
+            public float VolleyDamageMultiplier;
+            public int PierceLimit;
+            public float PierceFalloff;
+            public float PierceFloor;
+            public int HomingHops;
+            public float HomingRadius;
+            public bool NoWallReflection;
+            public Action<Enemy, Vector2> EnemyHit;
+            public PowerBehaviorDefinition ParallaxProfile;
+
+            public static AttackContext Neutral => new AttackContext
+            {
+                DamageMultiplier = 1f,
+                RangeMultiplier = 1f,
+                VolleyDamageMultiplier = 1f,
+                PierceFloor = 0.5f,
+            };
+        }
 
         private readonly List<Collider2D> _hits = new List<Collider2D>(32);
         private readonly List<Collider2D> _impactHits = new List<Collider2D>(32);
@@ -63,8 +103,18 @@ namespace BattleForYourSoul.Superpowers
         private bool _attackStepActive;
         private bool _sweeping;
 
+        // Mind Pierce hold state. Charging is not an attack: stealth survives until the bolt fires.
+        private bool _primaryCharging;
+        private float _primaryChargeElapsed;
+        private SuperpowerActionDefinition _chargedAction;
+        private Action<Enemy, Vector2> _tetherCallback;
+        private Material _previewMaterial;
+
         // Shared by both actions: while one attack is cooling down, the other cannot fire either.
         private float _attackCooldown;
+
+        private bool IsTelekinesis => definition != null &&
+                                      string.Equals(definition.Id, TelekinesisId, StringComparison.OrdinalIgnoreCase);
 
         /// <summary>True while either attack is still on cooldown. Used to gate the touch buttons.</summary>
         public bool IsAttackOnCooldown => _attackCooldown > 0f;
@@ -131,11 +181,28 @@ namespace BattleForYourSoul.Superpowers
                 attackMove = GetComponent<AttackMovement>();
             }
 
-            // A stage teleport cancels the body's attack step; cancel the attack too so it cannot
-            // apply hits in the new room or leave its immunity/pass-through leases open.
+            if (dash == null)
+            {
+                dash = GetComponent<PlayerDash>();
+            }
+
+            if (stealth == null)
+            {
+                stealth = GetComponent<StealthController>();
+            }
+
+            if (kineticTether == null)
+            {
+                kineticTether = GetComponent<KineticTether>();
+            }
+
+            EnsureTetherCallback();
+
+            // A stage teleport or dash cancels the body's attack step; cancel the attack and any
+            // held charge too, so nothing lands in a room the player has already left.
             if (movement != null)
             {
-                movement.Teleported += CancelAttack;
+                movement.Teleported += CancelAll;
             }
 
             RefreshActions(definition);
@@ -146,7 +213,13 @@ namespace BattleForYourSoul.Superpowers
             if (superpowerInput != null)
             {
                 superpowerInput.PrimaryPressed += TryUsePrimary;
+                superpowerInput.PrimaryReleased += ReleasePrimary;
                 superpowerInput.SecondaryPressed += TryUseSpecial;
+            }
+
+            if (dash != null)
+            {
+                dash.DashStarted += CancelPrimaryCharge;
             }
         }
 
@@ -155,17 +228,23 @@ namespace BattleForYourSoul.Superpowers
             if (superpowerInput != null)
             {
                 superpowerInput.PrimaryPressed -= TryUsePrimary;
+                superpowerInput.PrimaryReleased -= ReleasePrimary;
                 superpowerInput.SecondaryPressed -= TryUseSpecial;
             }
 
-            CancelAttack();
+            if (dash != null)
+            {
+                dash.DashStarted -= CancelPrimaryCharge;
+            }
+
+            CancelAll();
         }
 
         private void OnDestroy()
         {
             if (movement != null)
             {
-                movement.Teleported -= CancelAttack;
+                movement.Teleported -= CancelAll;
             }
 
             if (_poolRoot != null)
@@ -176,6 +255,11 @@ namespace BattleForYourSoul.Superpowers
             if (_vfxRoot != null)
             {
                 Destroy(_vfxRoot.gameObject);
+            }
+
+            if (_previewMaterial != null)
+            {
+                Destroy(_previewMaterial);
             }
         }
 
@@ -188,7 +272,7 @@ namespace BattleForYourSoul.Superpowers
         {
             definition = value;
             _attackCooldown = 0f;
-            CancelAttack();
+            CancelAll();
             RefreshActions(value);
         }
 
@@ -209,6 +293,7 @@ namespace BattleForYourSoul.Superpowers
         public void SetModifiers(SuperpowerModifiers modifiers)
         {
             _modifiers = modifiers;
+            CancelPrimaryCharge();
             RefreshActions(definition);
         }
 
@@ -220,19 +305,97 @@ namespace BattleForYourSoul.Superpowers
             }
 
             _attackCooldown -= Time.deltaTime;
+
+            if (!_primaryCharging)
+            {
+                return;
+            }
+
+            if (Time.timeScale <= 0f)
+            {
+                CancelPrimaryCharge();
+                return;
+            }
+
+            PowerBehaviorDefinition pierce = _modifiers.GetBehavior(PowerBehaviorKind.MindPierce);
+            float duration = pierce != null ? pierce.ChargeDuration : 0.8f;
+            _primaryChargeElapsed = Mathf.Min(duration, _primaryChargeElapsed + Time.deltaTime);
+            UpdateChargePreview(pierce, Mathf.Clamp01(_primaryChargeElapsed / Mathf.Max(0.05f, duration)));
         }
 
         public void TryUsePrimary()
         {
-            TryUse(_primaryAction);
+            if (_primaryCharging)
+            {
+                return;
+            }
+
+            PowerBehaviorDefinition pierce = _modifiers.GetBehavior(PowerBehaviorKind.MindPierce);
+            if (IsTelekinesis && pierce != null && _primaryAction != null &&
+                _primaryAction.Shape == SuperpowerAttackShape.Projectile && _attackCooldown <= 0f && Time.timeScale > 0f)
+            {
+                BeginPrimaryCharge(pierce);
+                return;
+            }
+
+            FireAction(_primaryAction, BuildContext(_primaryAction, true, 0f, pierce));
+        }
+
+        /// <summary>Releases a held Mind Pierce shot. Other powers ignore primary release.</summary>
+        public void ReleasePrimary()
+        {
+            if (!_primaryCharging)
+            {
+                return;
+            }
+
+            PowerBehaviorDefinition pierce = _modifiers.GetBehavior(PowerBehaviorKind.MindPierce);
+            float duration = pierce != null ? pierce.ChargeDuration : 0.8f;
+            float progress = Mathf.Clamp01(_primaryChargeElapsed / Mathf.Max(0.05f, duration));
+            SuperpowerActionDefinition action = _chargedAction;
+            CancelPrimaryCharge();
+            FireAction(action, BuildContext(action, true, progress, pierce));
         }
 
         public void TryUseSpecial()
         {
-            TryUse(_specialAction);
+            CancelPrimaryCharge();
+            FireAction(_specialAction, BuildContext(_specialAction, false, 0f, null));
         }
 
-        private void TryUse(SuperpowerActionDefinition action)
+        private void BeginPrimaryCharge(PowerBehaviorDefinition pierce)
+        {
+            _primaryCharging = true;
+            _primaryChargeElapsed = 0f;
+            _chargedAction = _primaryAction;
+            ShowChargePreview();
+            UpdateChargePreview(pierce, 0f);
+        }
+
+        private void CancelPrimaryCharge()
+        {
+            if (!_primaryCharging)
+            {
+                return;
+            }
+
+            _primaryCharging = false;
+            _primaryChargeElapsed = 0f;
+            _chargedAction = null;
+            HideChargePreview();
+        }
+
+        private void CancelAll()
+        {
+            CancelPrimaryCharge();
+            CancelAttack();
+            if (kineticTether != null)
+            {
+                kineticTether.Clear();
+            }
+        }
+
+        private void FireAction(SuperpowerActionDefinition action, AttackContext context)
         {
             if (action == null || _attackCooldown > 0f || Time.timeScale <= 0f)
             {
@@ -242,8 +405,16 @@ namespace BattleForYourSoul.Superpowers
             // One attack at a time. Cancelling restores the previous pose and releases every lease
             // before the next attack captures its own direction and body step.
             CancelAttack();
+
+            if (stealth != null)
+            {
+                StealthController.AttackBonus bonus = stealth.NotifyAttack();
+                context.DamageMultiplier *= bonus.DamageMultiplier;
+                context.StaggerDuration = Mathf.Max(context.StaggerDuration, bonus.StaggerDuration);
+            }
+
             _attackCooldown = action.Cooldown / Mathf.Max(0.01f, _modifiers.FireRateMultiplier);
-            _attackRoutine = StartCoroutine(AttackRoutine(action));
+            _attackRoutine = StartCoroutine(AttackRoutine(action, context));
         }
 
         private void CancelAttack()
@@ -271,7 +442,7 @@ namespace BattleForYourSoul.Superpowers
         /// The whole attack lifecycle. Nothing here writes the player's transform: the body is
         /// moved only by <see cref="AttackMovement"/>, and sprites only by <see cref="SuperpowerPosePlayer"/>.
         /// </summary>
-        private IEnumerator AttackRoutine(SuperpowerActionDefinition action)
+        private IEnumerator AttackRoutine(SuperpowerActionDefinition action, AttackContext context)
         {
             Vector2 direction = ResolveDirection();
             AttackAnimation animation = action.Animation;
@@ -303,11 +474,11 @@ namespace BattleForYourSoul.Superpowers
 
                 if (sweeping)
                 {
-                    yield return SweepHits(action, direction, animation.LungeDuration);
+                    yield return SweepHits(action, direction, animation.LungeDuration, context);
                 }
                 else
                 {
-                    yield return FixedHits(action, direction);
+                    yield return FixedHits(action, direction, context);
                 }
             }
             finally
@@ -317,7 +488,7 @@ namespace BattleForYourSoul.Superpowers
             }
         }
 
-        private IEnumerator SweepHits(SuperpowerActionDefinition action, Vector2 direction, float stepDuration)
+        private IEnumerator SweepHits(SuperpowerActionDefinition action, Vector2 direction, float stepDuration, AttackContext context)
         {
             _sweeping = true;
             float deadline = Mathf.Max(0.01f, stepDuration) + 0.25f;
@@ -325,10 +496,10 @@ namespace BattleForYourSoul.Superpowers
 
             while (attackMove != null && attackMove.IsActive && elapsed <= deadline)
             {
-                if (PerformHit(action, direction, false, out bool critical))
+                if (PerformHit(action, direction, false, context, out bool critical))
                 {
                     Vector2 center = (Vector2)transform.position +
-                                     direction * ((action.Range + _modifiers.RangeFlat) * 0.5f);
+                                     direction * ((action.Range + _modifiers.RangeFlat + context.RangeBonus) * 0.5f);
                     PlayHitVfx(action, center, direction, critical);
                 }
 
@@ -337,11 +508,11 @@ namespace BattleForYourSoul.Superpowers
             }
         }
 
-        private IEnumerator FixedHits(SuperpowerActionDefinition action, Vector2 direction)
+        private IEnumerator FixedHits(SuperpowerActionDefinition action, Vector2 direction, AttackContext context)
         {
             for (int hit = 0; hit < action.HitCount; hit++)
             {
-                PerformHit(action, direction, true, out _);
+                PerformHit(action, direction, true, context, out _);
                 if (hit < action.HitCount - 1 && action.HitInterval > 0f)
                 {
                     yield return new WaitForSeconds(action.HitInterval);
@@ -403,34 +574,184 @@ namespace BattleForYourSoul.Superpowers
         }
 
         /// <summary>
+        /// Builds the per-shot data for one action from the active behaviour flags. Mind Pierce and
+        /// Homing Chain share one exclusive group, so a debug build that enables both uses piercing.
+        /// </summary>
+        private AttackContext BuildContext(SuperpowerActionDefinition action, bool primary, float chargeProgress, PowerBehaviorDefinition pierceProfile)
+        {
+            AttackContext context = AttackContext.Neutral;
+            if (!IsTelekinesis || action == null)
+            {
+                return context;
+            }
+
+            context.NoWallReflection = true;
+            context.EnemyHit = _tetherCallback;
+
+            if (primary && action.Shape == SuperpowerAttackShape.Projectile)
+            {
+                if (pierceProfile != null)
+                {
+                    float scale = Mathf.Lerp(pierceProfile.MinMultiplier, pierceProfile.MaxMultiplier, Mathf.Clamp01(chargeProgress));
+                    context.DamageMultiplier *= scale;
+                    context.RangeMultiplier = scale;
+                    context.PierceLimit = pierceProfile.PierceCount;
+                    context.PierceFalloff = pierceProfile.FalloffPerHit;
+                    context.PierceFloor = pierceProfile.MinDamageMultiplier;
+                }
+
+                PowerBehaviorDefinition chain = _modifiers.GetBehavior(PowerBehaviorKind.HomingChain);
+                if (chain != null && pierceProfile == null)
+                {
+                    context.HomingHops = chain.MaxHops;
+                    context.HomingRadius = chain.SearchRadius;
+                    float loss = chain.FalloffPerHit;
+                    if (_modifiers.HasBehavior(PowerBehaviorFlags.HyperShot))
+                    {
+                        loss += 0.2f;
+                    }
+                    else if (_modifiers.HasBehavior(PowerBehaviorFlags.MultiShot))
+                    {
+                        loss += 0.1f;
+                    }
+
+                    context.PierceFalloff = Mathf.Clamp01(loss);
+                    context.PierceFloor = chain.MinDamageMultiplier;
+                }
+
+                PowerBehaviorDefinition multi = _modifiers.GetBehavior(PowerBehaviorKind.MultiShot);
+                PowerBehaviorDefinition hyper = _modifiers.GetBehavior(PowerBehaviorKind.HyperShot);
+                if (hyper != null && multi != null)
+                {
+                    context.VolleyCount = hyper.ProjectileCount;
+                    context.VolleySpread = hyper.SpreadDegrees;
+                    context.VolleyDamageMultiplier = hyper.VolleyDamageMultiplier;
+                }
+                else if (multi != null)
+                {
+                    context.VolleyCount = multi.ProjectileCount;
+                    context.VolleySpread = multi.SpreadDegrees;
+                    context.VolleyDamageMultiplier = multi.VolleyDamageMultiplier;
+                }
+            }
+
+            if (!primary && action.Shape == SuperpowerAttackShape.MeleeArc)
+            {
+                PowerBehaviorDefinition parallax = _modifiers.GetBehavior(PowerBehaviorKind.ParallaxWave);
+                if (parallax != null)
+                {
+                    context.RangeBonus = parallax.RangeBonus;
+                    context.ParallaxProfile = parallax;
+                }
+            }
+
+            return context;
+        }
+
+        private void EnsureTetherCallback()
+        {
+            if (_tetherCallback != null || kineticTether == null)
+            {
+                return;
+            }
+
+            PowerBehaviorDefinition profile = tetherProfile != null
+                ? tetherProfile
+                : _modifiers.GetBehavior(PowerBehaviorKind.KineticTether);
+            float standoff = profile != null ? profile.StandoffDistance : DefaultTetherStandoff;
+            float duration = profile != null && profile.TetherDuration > 0f ? profile.TetherDuration : DefaultTetherDuration;
+
+            _tetherCallback = (enemy, point) => kineticTether.Pull(enemy, point, standoff, duration);
+        }
+
+        private void ShowChargePreview()
+        {
+            if (chargePreview == null)
+            {
+                var holder = new GameObject("Charge Preview");
+                holder.transform.SetParent(transform, false);
+                chargePreview = holder.AddComponent<LineRenderer>();
+                chargePreview.useWorldSpace = true;
+                chargePreview.positionCount = 2;
+                chargePreview.startWidth = 0.06f;
+                chargePreview.endWidth = 0.06f;
+                chargePreview.numCornerVertices = 2;
+                chargePreview.numCapVertices = 2;
+
+                Shader shader = Shader.Find("Sprites/Default");
+                if (shader != null)
+                {
+                    _previewMaterial = new Material(shader);
+                    chargePreview.material = _previewMaterial;
+                }
+            }
+
+            chargePreview.enabled = true;
+        }
+
+        private void UpdateChargePreview(PowerBehaviorDefinition pierce, float progress)
+        {
+            if (chargePreview == null || !chargePreview.enabled || _chargedAction == null)
+            {
+                return;
+            }
+
+            Vector2 direction = ResolveDirection();
+            Vector2 origin = (Vector2)transform.position + direction * 0.2f;
+            float scale = pierce != null
+                ? Mathf.Lerp(pierce.MinMultiplier, pierce.MaxMultiplier, progress)
+                : 1f;
+            float range = (_chargedAction.Range + _modifiers.RangeFlat) * scale;
+            Color color = Color.Lerp(new Color(0.45f, 0.65f, 1f, 0.45f), new Color(0.75f, 0.95f, 1f, 0.95f), progress);
+            chargePreview.startColor = color;
+            chargePreview.endColor = color;
+            chargePreview.SetPosition(0, origin);
+            chargePreview.SetPosition(1, origin + direction * range);
+        }
+
+        private void HideChargePreview()
+        {
+            if (chargePreview != null)
+            {
+                chargePreview.enabled = false;
+            }
+        }
+
+        /// <summary>
         /// Runs one damage frame. Returns true when a melee target was freshly hit, so a sweeping
         /// attack can show its VFX only on contact instead of once per frame along the path.
         /// </summary>
-        private bool PerformHit(SuperpowerActionDefinition action, Vector2 direction, bool playVfx, out bool critical)
+        private bool PerformHit(SuperpowerActionDefinition action, Vector2 direction, bool playVfx, in AttackContext context, out bool critical)
         {
             critical = false;
             float damage = playerStats != null
                 ? playerStats.RollDamage(action.Damage, out critical)
                 : (action.Damage + _modifiers.DamageFlat) * _modifiers.DamageMultiplier;
+            damage *= context.DamageMultiplier;
             bool crit = playerStats != null && critical;
 
             HitEffects effects = action.OnHit;
+            if (context.StaggerDuration > 0f)
+            {
+                effects.StunDuration = Mathf.Max(effects.StunDuration, context.StaggerDuration);
+            }
+
             if (playerStats != null && playerStats.RollBonusStun())
             {
                 effects.StunDuration = Mathf.Max(effects.StunDuration, 0.25f);
             }
 
             Vector2 origin = transform.position;
-            float range = action.Range + _modifiers.RangeFlat;
+            float range = action.Range + _modifiers.RangeFlat + context.RangeBonus;
             Vector2 center = origin + direction * (range * 0.5f);
 
             switch (action.Shape)
             {
                 case SuperpowerAttackShape.Projectile:
-                    FireProjectiles(action, origin, direction, damage, effects, crit);
+                    FireProjectiles(action, origin, direction, damage, effects, crit, context);
                     return false;
                 case SuperpowerAttackShape.Line:
-                    int lineHits = HitLine(origin, center, direction, range, action.LineWidth, damage, effects, crit);
+                    int lineHits = HitLine(origin, center, direction, range, action.LineWidth, damage, effects, crit, context);
                     if (playVfx)
                     {
                         PlayHitVfx(action, center, direction, crit);
@@ -438,7 +759,7 @@ namespace BattleForYourSoul.Superpowers
 
                     return lineHits > 0;
                 default:
-                    int areaHits = HitArea(origin, center, direction, range + 0.2f, action.ArcDegrees, damage, effects, crit);
+                    int areaHits = HitArea(origin, range, direction, action.ArcDegrees, damage, effects, crit, context);
                     if (playVfx)
                     {
                         PlayHitVfx(action, center, direction, crit);
@@ -478,22 +799,51 @@ namespace BattleForYourSoul.Superpowers
             Vector2 direction,
             float damage,
             in HitEffects effects,
-            bool critical)
+            bool critical,
+            in AttackContext context)
         {
             if (_pool == null || action.ProjectileSprite == null)
             {
                 return;
             }
 
-            int count = Mathf.Max(1, action.ProjectilesPerShot + Mathf.RoundToInt(_modifiers.ExtraProjectiles));
+            int count = context.VolleyCount > 0
+                ? context.VolleyCount
+                : Mathf.Max(1, action.ProjectilesPerShot + Mathf.RoundToInt(_modifiers.ExtraProjectiles));
+            float spread = context.VolleyCount > 0 ? context.VolleySpread : action.SpreadDegrees;
             float baseAngle = Mathf.Atan2(direction.y, direction.x) * Mathf.Rad2Deg;
             float speed = action.ProjectileSpeed * _modifiers.ProjectileSpeedMultiplier;
+            float lifetime = action.ProjectileLifetime * Mathf.Max(0.01f, context.RangeMultiplier);
+            float damagePerShot = damage * Mathf.Max(0f, context.VolleyDamageMultiplier);
+            int bounces = context.NoWallReflection ? 0 : Mathf.RoundToInt(_modifiers.RicochetBounces);
+
+            var options = new ProjectileOptions
+            {
+                PierceLimit = context.PierceLimit,
+                FalloffPerHit = context.PierceFalloff,
+                MinDamageMultiplier = context.PierceFloor,
+                HomingHops = context.HomingHops,
+                HomingSearchRadius = context.HomingRadius,
+                EnemyRegistry = enemyRegistry,
+                EnemyHit = context.EnemyHit,
+                NoWallReflection = context.NoWallReflection,
+            };
 
             for (int i = 0; i < count; i++)
             {
-                float offset = count > 1
-                    ? Mathf.Lerp(-action.SpreadDegrees * 0.5f, action.SpreadDegrees * 0.5f, i / (float)(count - 1))
-                    : 0f;
+                float offset;
+                if (spread >= 359f)
+                {
+                    // Even ring: eight bolts land exactly 45 degrees apart, including one straight ahead.
+                    offset = -spread * 0.5f + i * (spread / count);
+                }
+                else
+                {
+                    offset = count > 1
+                        ? Mathf.Lerp(-spread * 0.5f, spread * 0.5f, i / (float)(count - 1))
+                        : 0f;
+                }
+
                 float radians = (baseAngle + offset) * Mathf.Deg2Rad;
                 var shotDirection = new Vector2(Mathf.Cos(radians), Mathf.Sin(radians));
 
@@ -503,32 +853,33 @@ namespace BattleForYourSoul.Superpowers
                     origin,
                     shotDirection,
                     speed,
-                    damage,
-                    action.ProjectileLifetime,
+                    damagePerShot,
+                    lifetime,
                     gameObject,
-                    Mathf.RoundToInt(_modifiers.RicochetBounces),
+                    bounces,
                     _modifiers.ImpactRadius,
                     enemyMask,
                     effects,
-                    critical);
+                    critical,
+                    options);
             }
         }
 
-        private int HitLine(Vector2 origin, Vector2 center, Vector2 direction, float range, float width, float damage, in HitEffects effects, bool critical)
+        private int HitLine(Vector2 origin, Vector2 center, Vector2 direction, float range, float width, float damage, in HitEffects effects, bool critical, in AttackContext context)
         {
             float angle = Mathf.Atan2(direction.y, direction.x) * Mathf.Rad2Deg;
             int count = Physics2D.OverlapBox(center, new Vector2(range, width), angle, _enemyFilter, _hits);
-            return ApplyMeleeHits(count, origin, center, direction, 360f, damage, effects, critical);
+            return ApplyMeleeHits(count, origin, center, direction, 360f, damage, effects, critical, context);
         }
 
-        private int HitArea(Vector2 origin, Vector2 center, Vector2 direction, float radius, float arcDegrees, float damage, in HitEffects effects, bool critical)
+        private int HitArea(Vector2 origin, float radius, Vector2 direction, float arcDegrees, float damage, in HitEffects effects, bool critical, in AttackContext context)
         {
             // Query from the attacker so the authored range and cone share the same origin.
             int count = Physics2D.OverlapCircle(origin, radius, _enemyFilter, _hits);
-            return ApplyMeleeHits(count, origin, center, direction, arcDegrees, damage, effects, critical);
+            return ApplyMeleeHits(count, origin, origin, direction, arcDegrees, damage, effects, critical, context);
         }
 
-        private int ApplyMeleeHits(int count, Vector2 origin, Vector2 center, Vector2 direction, float arcDegrees, float damage, in HitEffects effects, bool critical)
+        private int ApplyMeleeHits(int count, Vector2 origin, Vector2 center, Vector2 direction, float arcDegrees, float damage, in HitEffects effects, bool critical, in AttackContext context)
         {
             _damaged.Clear();
             int freshHits = 0;
@@ -578,7 +929,16 @@ namespace BattleForYourSoul.Superpowers
                 Vector2 hitPoint = hit.ClosestPoint(center);
                 damageable.TakeDamage(new DamageInfo(amount, hitPoint, hitDirection, gameObject, effects, critical));
                 enemy?.ApplyHitEffects(effects, hitDirection);
-                ApplyImpact(hitPoint, damage, damageable, effects, critical);
+                if (enemy != null && context.ParallaxProfile != null && kineticTether != null)
+                {
+                    kineticTether.PushToRadius(
+                        enemy,
+                        origin,
+                        context.ParallaxProfile.Radius,
+                        context.ParallaxProfile.Duration);
+                }
+
+                ApplyImpact(hitPoint, damage, damageable, effects, critical, context);
             }
 
             return freshHits;
@@ -625,7 +985,7 @@ namespace BattleForYourSoul.Superpowers
             enemy?.ApplyHitEffects(effects, direction.normalized);
         }
 
-        private void ApplyImpact(Vector2 point, float damage, IDamageable primaryTarget, in HitEffects effects, bool critical)
+        private void ApplyImpact(Vector2 point, float damage, IDamageable primaryTarget, in HitEffects effects, bool critical, in AttackContext context)
         {
             if (_modifiers.ImpactRadius <= 0f)
             {
@@ -664,6 +1024,10 @@ namespace BattleForYourSoul.Superpowers
 
                 damageable.TakeDamage(new DamageInfo(amount, point, hitDirection, gameObject, effects, critical));
                 enemy?.ApplyHitEffects(effects, hitDirection);
+                if (enemy != null && context.ParallaxProfile != null && kineticTether != null)
+                {
+                    kineticTether.PushToRadius(enemy, point, context.ParallaxProfile.Radius, context.ParallaxProfile.Duration);
+                }
             }
         }
 

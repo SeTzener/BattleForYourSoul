@@ -26,5 +26,6 @@ MonoBehaviour:
   requires: []
   modifiers: []
   behavior: 0
+  behaviorProfile: {fileID: 0}
   primaryOverride: {fileID: 0}
   specialOverride: {fileID: 11400000, guid: bb5f60f7c32804181a4e8b441a3b4669, type: 2}

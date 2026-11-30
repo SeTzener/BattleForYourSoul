@@ -4,9 +4,11 @@ using System.Reflection;
 using UnityEngine;
 using UnityEngine.UI;
 using BattleForYourSoul.Combat;
+using BattleForYourSoul.Enemies;
 using BattleForYourSoul.Player;
+using BattleForYourSoul.Progression;
+using BattleForYourSoul.Superpowers;
 using BattleForYourSoul.VFX;
-using BattleForYourSoul.Weapons;
 
 namespace BattleForYourSoul.Tests.PlayMode
 {
@@ -76,8 +78,8 @@ namespace BattleForYourSoul.Tests.PlayMode
             return sprite;
         }
 
-        public WeaponActionDefinition CreateWeaponAction(
-            WeaponAttackShape shape,
+        public SuperpowerActionDefinition CreateSuperpowerAction(
+            SuperpowerAttackShape shape,
             float cooldown = 0.4f,
             float damage = 5f,
             float range = 3f,
@@ -89,11 +91,12 @@ namespace BattleForYourSoul.Tests.PlayMode
             float projectileLifetime = 0.5f,
             Sprite projectileSprite = null,
             Sprite hitVfxSprite = null,
+            Color? hitVfxColor = null,
             float hitVfxSize = 1f,
             float hitVfxDuration = 0.2f,
             float hitVfxSweep = 0f)
         {
-            return CreateAsset<WeaponActionDefinition>(
+            return CreateAsset<SuperpowerActionDefinition>(
                 ("shape", shape),
                 ("cooldown", cooldown),
                 ("damage", damage),
@@ -106,16 +109,143 @@ namespace BattleForYourSoul.Tests.PlayMode
                 ("projectileLifetime", projectileLifetime),
                 ("projectileSprite", projectileSprite),
                 ("hitVfxSprite", hitVfxSprite),
+                ("hitVfxColor", hitVfxColor ?? Color.white),
                 ("hitVfxSize", hitVfxSize),
                 ("hitVfxDuration", hitVfxDuration),
                 ("hitVfxSweep", hitVfxSweep));
         }
 
-        public WeaponDefinition CreateWeapon(WeaponActionDefinition primary, WeaponActionDefinition special = null)
+        public SuperpowerDefinition CreateSuperpower(
+            SuperpowerActionDefinition primary,
+            SuperpowerActionDefinition special = null,
+            string id = "test")
         {
-            return CreateAsset<WeaponDefinition>(
+            return CreateAsset<SuperpowerDefinition>(
+                ("id", id),
                 ("primaryAction", primary),
                 ("specialAction", special));
+        }
+
+        public PowerBehaviorDefinition CreateBehavior(
+            PowerBehaviorKind kind,
+            params (string Name, object Value)[] fields)
+        {
+            var seed = new List<(string Name, object Value)>
+            {
+                ("id", kind.ToString()),
+                ("kind", kind),
+            };
+            seed.AddRange(fields);
+            return CreateAsset<PowerBehaviorDefinition>(seed.ToArray());
+        }
+
+        public EnemyDefinition CreateEnemyDefinition(
+            EnemyRank rank = EnemyRank.Foe,
+            float maxHealth = 100f,
+            float moveSpeed = 0f,
+            float aggroRadius = 0f,
+            float colliderRadius = 0.3f)
+        {
+            return CreateAsset<EnemyDefinition>(
+                ("rank", rank),
+                ("maxHealth", maxHealth),
+                ("moveSpeed", moveSpeed),
+                ("aggroRadius", aggroRadius),
+                ("colliderRadius", colliderRadius));
+        }
+
+        public EnemyRegistry CreateEnemyRegistry()
+        {
+            GameObject go = NewObject("Enemy Registry");
+            EnemyRegistry registry = go.AddComponent<EnemyRegistry>();
+            Activate(go);
+            return registry;
+        }
+
+        public RunUpgradeState CreateRunUpgrades(params UpgradeDefinition[] taken)
+        {
+            GameObject go = NewObject("Run Upgrades");
+            RunUpgradeState state = go.AddComponent<RunUpgradeState>();
+            for (int i = 0; i < taken.Length; i++)
+            {
+                state.MarkTaken(taken[i]);
+            }
+
+            Activate(go);
+            return state;
+        }
+
+        public UpgradeDefinition CreateBehaviorUpgrade(
+            string id,
+            SuperpowerDefinition superpower,
+            SuperpowerUpgradeBehavior behavior,
+            PowerBehaviorDefinition profile,
+            UpgradeSource source = UpgradeSource.StageClear,
+            params (string Name, object Value)[] fields)
+        {
+            var seed = new List<(string Name, object Value)>
+            {
+                ("id", id),
+                ("source", source),
+                ("superpowerFilter", superpower != null ? new[] { superpower } : new SuperpowerDefinition[0]),
+                ("maxStacks", 1),
+                ("behavior", behavior),
+                ("behaviorProfile", profile),
+            };
+            seed.AddRange(fields);
+            return CreateAsset<UpgradeDefinition>(seed.ToArray());
+        }
+
+        /// <summary>Creates an initialized non-boss or boss body in the registry.</summary>
+        public Enemy CreateEnemy(
+            string name,
+            Vector2 position,
+            EnemyRegistry registry,
+            Transform target,
+            EnemyRank rank = EnemyRank.Foe,
+            float maxHealth = 100f,
+            float colliderRadius = 0.3f)
+        {
+            GameObject go = NewObject(name);
+            go.layer = LayerMask.NameToLayer("Enemy");
+            go.transform.position = new Vector3(position.x, position.y, 0f);
+
+            Rigidbody2D body = go.AddComponent<Rigidbody2D>();
+            body.bodyType = RigidbodyType2D.Dynamic;
+            body.gravityScale = 0f;
+
+            CircleCollider2D collider = go.AddComponent<CircleCollider2D>();
+            collider.radius = colliderRadius;
+
+            Health health = go.AddComponent<Health>();
+            SetField(health, "maxHealth", maxHealth);
+
+            Enemy enemy = go.AddComponent<Enemy>();
+            SetField(enemy, "health", health);
+            SetField(enemy, "bodyCollider", collider);
+
+            Activate(go);
+            enemy.Initialize(
+                CreateEnemyDefinition(rank, maxHealth, colliderRadius: colliderRadius),
+                1,
+                null,
+                target,
+                registry);
+
+            Physics2D.SyncTransforms();
+            return enemy;
+        }
+
+        /// <summary>Static geometry for projectile reflection tests.</summary>
+        public Collider2D CreateWall(string name, Vector2 position, Vector2 size)
+        {
+            GameObject go = NewObject(name);
+            go.transform.position = new Vector3(position.x, position.y, 0f);
+            BoxCollider2D collider = go.AddComponent<BoxCollider2D>();
+            collider.size = size;
+            Activate(go);
+            Physics2D.SyncTransforms();
+            return collider;
         }
 
         public Health CreateTarget(string name, Vector2 position, int layer, float maxHealth = 100f, float radius = 0.5f)
@@ -135,7 +265,11 @@ namespace BattleForYourSoul.Tests.PlayMode
         public Projectile CreateProjectilePrefab()
         {
             GameObject prefab = NewObject("ProjectilePrefab");
-            prefab.AddComponent<Rigidbody2D>();
+            Rigidbody2D body = prefab.AddComponent<Rigidbody2D>();
+            body.gravityScale = 0f;
+            CircleCollider2D collider = prefab.AddComponent<CircleCollider2D>();
+            collider.isTrigger = true;
+            collider.radius = 0.12f;
             prefab.AddComponent<SpriteRenderer>();
             return prefab.AddComponent<Projectile>();
         }
@@ -154,16 +288,21 @@ namespace BattleForYourSoul.Tests.PlayMode
         /// before activation so Awake sees the intended values.
         /// </summary>
         public TestPlayer CreatePlayer(
-            bool withWeapon,
+            bool withSuperpower,
             float maxHealth = 100f,
             float dashCooldown = 5f,
             float dashDuration = 0.05f,
             float dashGrace = 0.1f,
             LayerMask enemyMask = default,
             AttackVfx vfxPrefab = null,
-            int prewarmCount = 0)
+            int prewarmCount = 0,
+            SuperpowerDefinition equippedDefinition = null,
+            EnemyRegistry enemyRegistry = null,
+            RunUpgradeState runUpgrades = null,
+            PowerBehaviorDefinition tetherProfile = null)
         {
             GameObject go = NewObject("Player");
+            go.layer = LayerMask.NameToLayer("Player");
             Rigidbody2D body = go.AddComponent<Rigidbody2D>();
             body.bodyType = RigidbodyType2D.Kinematic;
             Collider2D collider = go.AddComponent<CircleCollider2D>();
@@ -180,32 +319,60 @@ namespace BattleForYourSoul.Tests.PlayMode
             SetField(dash, "dashCooldown", dashCooldown);
             SetField(dash, "dashDuration", dashDuration);
             SetField(dash, "invulnerabilityGrace", dashGrace);
+            if (enemyRegistry != null)
+            {
+                SetField(dash, "enemyRegistry", enemyRegistry);
+            }
 
-            WeaponController weapon = null;
-            if (withWeapon)
+            StealthController stealth = go.AddComponent<StealthController>();
+            KineticTether tether = go.AddComponent<KineticTether>();
+            if (enemyRegistry != null)
+            {
+                SetField(stealth, "enemyRegistry", enemyRegistry);
+            }
+
+            if (runUpgrades == null)
+            {
+                runUpgrades = go.AddComponent<RunUpgradeState>();
+            }
+
+            SuperpowerController superpower = null;
+            if (withSuperpower)
             {
                 Projectile projectile = CreateProjectilePrefab();
 
-                weapon = go.AddComponent<WeaponController>();
-                SetField(weapon, "projectilePrefab", projectile);
-                SetField(weapon, "enemyMask", enemyMask);
-                SetField(weapon, "attackVfxPrefab", vfxPrefab);
-                SetField(weapon, "prewarmCount", prewarmCount);
-                SetField(weapon, "maxPoolSize", 8);
-                SetField(weapon, "movement", movement);
+                superpower = go.AddComponent<SuperpowerController>();
+                SetField(superpower, "projectilePrefab", projectile);
+                SetField(superpower, "enemyMask", enemyMask);
+                SetField(superpower, "attackVfxPrefab", vfxPrefab);
+                SetField(superpower, "prewarmCount", prewarmCount);
+                SetField(superpower, "maxPoolSize", 16);
+                SetField(superpower, "movement", movement);
+                SetField(superpower, "enemyRegistry", enemyRegistry);
+                SetField(superpower, "dash", dash);
+                SetField(superpower, "stealth", stealth);
+                SetField(superpower, "kineticTether", tether);
+                SetField(superpower, "tetherProfile", tetherProfile);
+                if (equippedDefinition != null)
+                {
+                    SetField(superpower, "definition", equippedDefinition);
+                }
             }
 
             PlayerStats stats = go.AddComponent<PlayerStats>();
             SetField(stats, "health", health);
             SetField(stats, "movement", movement);
             SetField(stats, "dash", dash);
-            if (weapon != null)
+            SetField(stats, "runUpgrades", runUpgrades);
+            SetField(stats, "_equipped", equippedDefinition);
+            if (superpower != null)
             {
-                SetField(stats, "weapon", weapon);
+                SetField(stats, "superpower", superpower);
             }
 
             Activate(go);
-            return new TestPlayer(go, health, weapon, movement, dash, stats, input);
+            return new TestPlayer(
+                go, health, superpower, movement, dash, stats, input, stealth, tether, runUpgrades);
         }
 
         public static void SetField(object target, string name, object value)
@@ -267,28 +434,37 @@ namespace BattleForYourSoul.Tests.PlayMode
         public TestPlayer(
             GameObject gameObject,
             Health health,
-            WeaponController weapon,
+            SuperpowerController superpower,
             PlayerMovement movement,
             PlayerDash dash,
             PlayerStats stats,
-            TestPlayerInput input)
+            TestPlayerInput input,
+            StealthController stealth,
+            KineticTether tether,
+            RunUpgradeState runUpgrades)
         {
             GameObject = gameObject;
             Health = health;
-            Weapon = weapon;
+            Superpower = superpower;
             Movement = movement;
             Dash = dash;
             Stats = stats;
             Input = input;
+            Stealth = stealth;
+            Tether = tether;
+            RunUpgrades = runUpgrades;
         }
 
         public GameObject GameObject { get; }
         public Health Health { get; }
-        public WeaponController Weapon { get; }
+        public SuperpowerController Superpower { get; }
         public PlayerMovement Movement { get; }
         public PlayerDash Dash { get; }
         public PlayerStats Stats { get; }
         public TestPlayerInput Input { get; }
+        public StealthController Stealth { get; }
+        public KineticTether Tether { get; }
+        public RunUpgradeState RunUpgrades { get; }
     }
 
     /// <summary>A gameplay input source the tests can trigger without touching the Input System.</summary>
@@ -296,11 +472,21 @@ namespace BattleForYourSoul.Tests.PlayMode
     {
         public Vector2 Move { get; set; }
 
+        public bool DashHeld { get; set; }
+
         public event Action DashPressed;
+        public event Action DashReleased;
 
         public void PressDash()
         {
+            DashHeld = true;
             DashPressed?.Invoke();
+        }
+
+        public void ReleaseDash()
+        {
+            DashHeld = false;
+            DashReleased?.Invoke();
         }
     }
 }

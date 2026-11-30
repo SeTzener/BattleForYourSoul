@@ -45,6 +45,12 @@ namespace BattleForYourSoul.Enemies
         private float _knockbackRemaining;
         private Vector2 _knockbackVelocity;
 
+        // Telekinesis' external control lease. It wins over AI, root and knockback while active.
+        private object _controlOwner;
+        private Vector2 _controlTarget;
+        private float _controlRemaining;
+        private float _controlSpeed;
+
         /// <summary>XP this enemy is worth when killed, already scaled by its monster level.</summary>
         public float XpReward => _xpReward;
 
@@ -193,10 +199,76 @@ namespace BattleForYourSoul.Enemies
             }
         }
 
+        /// <summary>
+        /// Hands this enemy to an external controller for a short, deterministic move. Bosses ignore
+        /// every control effect and return false, so the caller can skip its VFX/lease bookkeeping.
+        /// </summary>
+        public bool BeginExternalControl(object owner, Vector2 target, float duration)
+        {
+            if (!_active || owner == null || Rank == EnemyRank.Boss || duration <= 0f || _body == null)
+            {
+                return false;
+            }
+
+            _controlOwner = owner;
+            _controlTarget = target;
+            _controlRemaining = duration;
+            float distance = Vector2.Distance(_body.position, target);
+            _controlSpeed = Mathf.Max(2f, distance / duration);
+            _knockbackRemaining = 0f;
+            _knockbackVelocity = Vector2.zero;
+            return true;
+        }
+
+        /// <summary>Retargets an active lease. Calls from a different owner are ignored.</summary>
+        public void SetExternalControlTarget(object owner, Vector2 target)
+        {
+            if (_controlOwner == null || _controlOwner != owner)
+            {
+                return;
+            }
+
+            _controlTarget = target;
+            float distance = Vector2.Distance(_body.position, target);
+            _controlSpeed = Mathf.Max(2f, distance / Mathf.Max(0.01f, _controlRemaining));
+        }
+
+        /// <summary>Releases one external lease. Other owners are unaffected.</summary>
+        public void EndExternalControl(object owner)
+        {
+            if (_controlOwner == null || _controlOwner != owner)
+            {
+                return;
+            }
+
+            _controlOwner = null;
+            _controlRemaining = 0f;
+            if (_body != null)
+            {
+                _body.linearVelocity = Vector2.zero;
+            }
+        }
+
+        /// <summary>True while this enemy is being moved by Telekinesis.</summary>
+        public bool IsExternallyControlled => _controlOwner != null;
+
         private void FixedUpdate()
         {
             if (!_active || _target == null || _body == null)
             {
+                return;
+            }
+
+            // Stealth suppresses targeting, not physics: bosses keep their lock, and contact damage
+            // is still possible if the player walks into a guard.
+            if (Rank != EnemyRank.Boss && _registry != null && _registry.TargetHidden)
+            {
+                _body.linearVelocity = Vector2.zero;
+                if (contactDamage != null)
+                {
+                    contactDamage.IsEnabled = _contactSuppressionRemaining <= 0f;
+                }
+
                 return;
             }
 
@@ -222,8 +294,25 @@ namespace BattleForYourSoul.Enemies
             // suppression is active - including during knockback, which used to re-enable it.
             if (contactDamage != null)
             {
-                contactDamage.IsEnabled = _contactSuppressionRemaining <= 0f &&
+                contactDamage.IsEnabled = _controlOwner == null &&
+                                          _contactSuppressionRemaining <= 0f &&
                                           _rootRemaining <= 0f && _stunRemaining <= 0f;
+            }
+
+            if (_controlOwner != null)
+            {
+                _controlRemaining -= Time.fixedDeltaTime;
+                if (_controlRemaining <= 0f)
+                {
+                    EndExternalControl(_controlOwner);
+                }
+                else
+                {
+                    _body.linearVelocity = Vector2.zero;
+                    Vector2 next = Vector2.MoveTowards(_body.position, _controlTarget, _controlSpeed * Time.fixedDeltaTime);
+                    _body.MovePosition(next);
+                    return;
+                }
             }
 
             if (_knockbackRemaining > 0f)
@@ -277,6 +366,18 @@ namespace BattleForYourSoul.Enemies
             }
         }
 
+        /// <summary>Drops chase state without killing or despawning the enemy.</summary>
+        public void ForgetTarget()
+        {
+            if (Rank == EnemyRank.Boss)
+            {
+                return;
+            }
+
+            _aggroed = false;
+            _aggroDelay = Mathf.Max(_aggroDelay, 0.15f);
+        }
+
         /// <summary>
         /// Stops and unregisters an enemy without treating it as a kill. Used when a stage is reset
         /// while enemies are still alive; the caller returns it to the pool.
@@ -301,6 +402,8 @@ namespace BattleForYourSoul.Enemies
 
         private void ClearStatuses()
         {
+            _controlOwner = null;
+            _controlRemaining = 0f;
             _rootRemaining = 0f;
             _stunRemaining = 0f;
             _contactSuppressionRemaining = 0f;

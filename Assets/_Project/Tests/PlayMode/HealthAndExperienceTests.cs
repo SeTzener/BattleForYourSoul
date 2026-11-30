@@ -62,16 +62,17 @@ namespace BattleForYourSoul.Tests.PlayMode
         }
 
         [Test]
-        public void ImmunityBlocksAllDamageUntilCleared()
+        public void ImmunityLeasesBlockAllDamageUntilCleared()
         {
             Health health = CreateHealth(100f);
-            health.SetDamageImmune(true);
+            object leaseOwner = new object();
+            health.AddDamageImmunity(leaseOwner);
             Assert.IsTrue(health.IsDamageImmune);
 
             health.TakeDamage(new DamageInfo(30f, Vector2.zero, Vector2.zero));
             Assert.AreEqual(100f, health.Current, 0.0001f);
 
-            health.SetDamageImmune(false);
+            health.RemoveDamageImmunity(leaseOwner);
             health.TakeDamage(new DamageInfo(30f, Vector2.zero, Vector2.zero));
             Assert.AreEqual(70f, health.Current, 0.0001f);
         }
@@ -105,7 +106,7 @@ namespace BattleForYourSoul.Tests.PlayMode
             Assert.AreEqual(150f, health.Max, 0.0001f);
             Assert.AreEqual(80f, health.Current, 0.0001f);
 
-            health.SetDamageImmune(true);
+            health.AddDamageImmunity(new object());
             health.ResetToFull();
             Assert.AreEqual(150f, health.Current, 0.0001f);
             Assert.IsFalse(health.IsDamageImmune);

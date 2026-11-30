@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 using BattleForYourSoul.Combat;
@@ -57,6 +58,9 @@ namespace BattleForYourSoul.Player
 
         public bool IsDashing => _dashing;
         public bool IsCharging => _charging;
+
+        /// <summary>Raised once when a dash actually begins, after a charge/SUPER CHARGE resolves.</summary>
+        public event Action DashStarted;
 
         /// <summary>Charge progress from 0 to 1, for a future HUD meter.</summary>
         public float ChargeProgress
@@ -256,6 +260,8 @@ namespace BattleForYourSoul.Player
             {
                 posePlayer.Play(definition.DashAnimation, facing);
             }
+
+            DashStarted?.Invoke();
         }
 
         private void ApplyDashHits()

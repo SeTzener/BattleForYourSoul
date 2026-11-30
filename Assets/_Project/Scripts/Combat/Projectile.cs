@@ -6,9 +6,43 @@ using BattleForYourSoul.Enemies;
 namespace BattleForYourSoul.Combat
 {
     /// <summary>
+    /// Opt-in per-shot behaviour for a projectile. Defaults leave the original straight bolt and
+    /// geometry reflection intact; Telekinesis supplies pierce, homing and tether data here instead
+    /// of adding magic fields to every shooter.
+    /// </summary>
+    public struct ProjectileOptions
+    {
+        [Tooltip("Total enemies one bolt may hit, including the first. 0 means a single hit.")]
+        public int PierceLimit;
+
+        [Tooltip("Damage lost after each extra enemy. 0.1 means 10% per hit.")]
+        [Range(0f, 1f)] public float FalloffPerHit;
+
+        [Tooltip("Damage floor as a fraction of the bolt's initial damage.")]
+        [Range(0f, 1f)] public float MinDamageMultiplier;
+
+        [Tooltip("Enemy-to-enemy hops. 0 disables homing.")]
+        public int HomingHops;
+
+        [Tooltip("Maximum distance used when looking for the next homing target.")]
+        public float HomingSearchRadius;
+
+        [Tooltip("Scene-scoped enemy index used for homing. Optional.")]
+        public EnemyRegistry EnemyRegistry;
+
+        [Tooltip("Called after an enemy is hit, e.g. to attach a Kinetic Tether.")]
+        public Action<Enemy, Vector2> EnemyHit;
+
+        [Tooltip("Telekinesis bolts expire on walls instead of reflecting. Bow keeps reflection.")]
+        public bool NoWallReflection;
+
+        public int EffectivePierceLimit => Mathf.Max(1, PierceLimit);
+    }
+
+    /// <summary>
     /// A pooled projectile: travels in a straight line, damages what it hits, and can optionally
-    /// bounce to new targets or leave an impact burst. The extra effects default to zero, so the
-    /// basic bolt behaves exactly like the original placeholder.
+    /// pierce foes, home to the next foe, tether a struck foe or leave an impact burst. The extra
+    /// effects default to zero, so the basic bolt behaves exactly like the original placeholder.
     ///
     /// It owns no spawning logic. The pool hands it out and gives it a release callback, so a
     /// projectile never needs to know who fired it or where it came from.
@@ -29,10 +63,15 @@ namespace BattleForYourSoul.Combat
         private Rigidbody2D _body;
         private Action<Projectile> _release;
         private GameObject _owner;
+        private ProjectileOptions _options;
+        private Enemy _homingTarget;
         private float _damage;
+        private float _initialDamage;
+        private float _speed;
         private float _remainingLife;
         private float _impactRadius;
         private int _bounces;
+        private int _pierceHits;
         private HitEffects _effects;
         private bool _critical;
         private bool _active;
@@ -81,7 +120,8 @@ namespace BattleForYourSoul.Combat
             float impactRadius,
             LayerMask impactMask,
             in HitEffects effects,
-            bool critical)
+            bool critical,
+            ProjectileOptions options = default)
         {
             if (direction.sqrMagnitude < 0.0001f)
             {
@@ -94,7 +134,10 @@ namespace BattleForYourSoul.Combat
             transform.rotation = Quaternion.identity;
 
             _owner = owner;
+            _options = options;
             _damage = damage;
+            _initialDamage = damage;
+            _speed = Mathf.Max(0f, speed);
             _remainingLife = lifetime;
             _bounces = Mathf.Max(0, bounces);
             _impactRadius = Mathf.Max(0f, impactRadius);
@@ -103,11 +146,14 @@ namespace BattleForYourSoul.Combat
             _impactFilter.useLayerMask = true;
             _impactFilter.layerMask = impactMask;
             _hitColliders.Clear();
+            _impactHits.Clear();
+            _homingTarget = null;
+            _pierceHits = 0;
             _active = true;
 
             if (_body != null)
             {
-                _body.linearVelocity = direction * speed;
+                _body.linearVelocity = direction * _speed;
             }
         }
 
@@ -122,7 +168,71 @@ namespace BattleForYourSoul.Combat
             if (_remainingLife <= 0f)
             {
                 Release();
+                return;
             }
+
+            if (_options.HomingHops > 0)
+            {
+                TrackHomingTarget();
+            }
+        }
+
+        private void TrackHomingTarget()
+        {
+            if (_homingTarget == null || !_homingTarget.gameObject.activeInHierarchy ||
+                _homingTarget.Health == null || !_homingTarget.Health.IsAlive)
+            {
+                _homingTarget = FindHomingTarget();
+                if (_homingTarget == null)
+                {
+                    Release();
+                    return;
+                }
+            }
+
+            if (_body == null)
+            {
+                return;
+            }
+
+            Vector2 toTarget = (Vector2)_homingTarget.transform.position - _body.position;
+            if (toTarget.sqrMagnitude > 0.0001f)
+            {
+                _body.linearVelocity = toTarget.normalized * _speed;
+            }
+        }
+
+        private Enemy FindHomingTarget()
+        {
+            if (_options.EnemyRegistry == null || _options.HomingSearchRadius <= 0f)
+            {
+                return null;
+            }
+
+            IReadOnlyList<Enemy> enemies = _options.EnemyRegistry.Enemies;
+            float bestSqr = _options.HomingSearchRadius * _options.HomingSearchRadius;
+            Enemy best = null;
+            Vector2 from = transform.position;
+
+            for (int i = 0; i < enemies.Count; i++)
+            {
+                Enemy candidate = enemies[i];
+                if (candidate == null || !candidate.gameObject.activeInHierarchy ||
+                    candidate.Health == null || !candidate.Health.IsAlive ||
+                    candidate.BodyCollider == null || _hitColliders.Contains(candidate.BodyCollider))
+                {
+                    continue;
+                }
+
+                float sqr = ((Vector2)candidate.transform.position - from).sqrMagnitude;
+                if (sqr <= bestSqr)
+                {
+                    bestSqr = sqr;
+                    best = candidate;
+                }
+            }
+
+            return best;
         }
 
         private void OnTriggerEnter2D(Collider2D other)
@@ -140,8 +250,12 @@ namespace BattleForYourSoul.Combat
 
             _hitColliders.Add(other);
 
-            if (other.TryGetComponent(out IDamageable damageable) && damageable.IsAlive)
+            bool isEnemy = other.TryGetComponent(out Enemy enemy);
+            if (isEnemy && enemy.Health != null && enemy.Health.IsAlive)
             {
+                _pierceHits++;
+                ApplyFalloff();
+
                 Vector2 direction = _body != null ? _body.linearVelocity.normalized : Vector2.up;
                 if (direction.sqrMagnitude < 0.0001f)
                 {
@@ -151,25 +265,69 @@ namespace BattleForYourSoul.Combat
                 direction.Normalize();
 
                 float amount = _damage;
-                Enemy enemy = null;
-                if (other.TryGetComponent(out enemy) && enemy.Rank == EnemyRank.Boss && _effects.GuardBreak)
+                if (enemy.Rank == EnemyRank.Boss && _effects.GuardBreak)
                 {
                     // EXPERIMENT: bosses cannot be knocked back, so Guard Break pays in damage.
                     amount *= 1.25f;
                 }
 
-                damageable.TakeDamage(new DamageInfo(amount, transform.position, direction, _owner, _effects, _critical));
-                enemy?.ApplyHitEffects(_effects, direction);
-                ApplyImpact(transform.position, damageable);
+                enemy.Health.TakeDamage(new DamageInfo(amount, transform.position, direction, _owner, _effects, _critical));
+                enemy.ApplyHitEffects(_effects, direction);
+                _options.EnemyHit?.Invoke(enemy, transform.position);
+                ApplyImpact(transform.position, enemy.Health);
+
+                // Homing replaces wall reflection entirely: the bolt dies when no next foe is in range.
+                if (_options.HomingHops > 0)
+                {
+                    Enemy next = FindHomingTarget();
+                    if (next == null)
+                    {
+                        Release();
+                        return;
+                    }
+
+                    _homingTarget = next;
+                    if (_body != null)
+                    {
+                        Vector2 toward = (Vector2)next.transform.position - _body.position;
+                        if (toward.sqrMagnitude > 0.0001f)
+                        {
+                            _body.linearVelocity = toward.normalized * _speed;
+                        }
+                    }
+
+                    return;
+                }
+
+                if (_pierceHits >= _options.EffectivePierceLimit)
+                {
+                    Release();
+                    return;
+                }
+
+                // Mind Pierce keeps its original course through the first foe.
+                return;
             }
 
-            if (_bounces > 0 && TryBounce(other))
+            if (_bounces > 0 && !_options.NoWallReflection && TryBounce(other))
             {
                 _bounces--;
                 return;
             }
 
             Release();
+        }
+
+        private void ApplyFalloff()
+        {
+            if (_options.FalloffPerHit <= 0f || _pierceHits <= 1)
+            {
+                return;
+            }
+
+            float floor = _initialDamage * Mathf.Clamp01(_options.MinDamageMultiplier);
+            float scaled = _initialDamage * Mathf.Pow(1f - Mathf.Clamp01(_options.FalloffPerHit), _pierceHits - 1);
+            _damage = Mathf.Max(floor, scaled);
         }
 
         private bool TryBounce(Collider2D hit)
@@ -243,12 +401,14 @@ namespace BattleForYourSoul.Combat
 
                 damageable.TakeDamage(new DamageInfo(amount, point, direction, _owner, _effects, _critical));
                 enemy?.ApplyHitEffects(_effects, direction);
+                _options.EnemyHit?.Invoke(enemy, point);
             }
         }
 
         private void Release()
         {
             _active = false;
+            _homingTarget = null;
             if (_body != null)
             {
                 _body.linearVelocity = Vector2.zero;
@@ -260,6 +420,7 @@ namespace BattleForYourSoul.Combat
         private void OnDisable()
         {
             _active = false;
+            _homingTarget = null;
             if (_body != null)
             {
                 _body.linearVelocity = Vector2.zero;

@@ -34,6 +34,43 @@ namespace BattleForYourSoul.Superpowers
         // Behaviour flags from unique upgrades.
         public bool Hulk;
         public bool ManOfSteel;
+        public PowerBehaviorFlags Behaviors;
+        public PowerBehaviorDefinition[] BehaviorProfiles;
+
+        public bool HasBehavior(PowerBehaviorFlags flag)
+        {
+            return (Behaviors & flag) != 0;
+        }
+
+        public bool HasAnyTelekinesisBehavior
+        {
+            get { return Behaviors != PowerBehaviorFlags.None; }
+        }
+
+        public PowerBehaviorDefinition GetBehavior(PowerBehaviorKind kind)
+        {
+            if (BehaviorProfiles == null)
+            {
+                return null;
+            }
+
+            PowerBehaviorFlags flag = PowerBehaviorDefinition.FlagFor(kind);
+            if ((Behaviors & flag) == 0)
+            {
+                return null;
+            }
+
+            for (int i = 0; i < BehaviorProfiles.Length; i++)
+            {
+                PowerBehaviorDefinition profile = BehaviorProfiles[i];
+                if (profile != null && profile.Kind == kind)
+                {
+                    return profile;
+                }
+            }
+
+            return null;
+        }
 
         // Action replacements from unique upgrades. Null = use the definition's authored action.
         public SuperpowerActionDefinition PrimaryOverride;
