@@ -176,11 +176,12 @@ Telekinesis is the **spacing / control** power. It has **0 inherent Defense**, l
 Superstrength. Its two manual actions are:
 
 - **Thought Bolt** — a 0.4s-cooldown projectile: 2 damage, 9-unit range, one straight bolt. Every hit
-  applies the inherent **Kinetic Tether**: the struck foe is pulled off its AI path to a 1.2-unit ring
+  applies the inherent **Kinetic Tether**: the struck foe is pulled off its AI path to a 2.2-unit ring
   around the player and held for 0.25s, then released. Tethers are short external-control leases, so
   AI, root and knockback cannot fight them; bosses ignore the lease but still take the damage.
-- **Psi Slash** — a 1.5s-cooldown forward `MeleeArc`: 120° cone, 1.6-unit range, 3 damage on a single
-  damage frame, with a swept slash VFX. It is the close-range answer to Thought Bolt's reach.
+- **Psi Slash** — a 1.5s-cooldown forward `MeleeArc`: 120° cone, 2.4-unit range, 3 damage on a single
+  damage frame, with a forward psi-wave VFX and two-palm cast. It is the close-range answer to
+  Thought Bolt's reach.
 
 Telekinesis bolts have **no geometry reflection**. Ricochet remains a Bow-only, geometry-reflecting
 upgrade; Telekinesis' shot variants are enemy-to-enemy effects instead.
@@ -188,7 +189,7 @@ upgrade; Telekinesis' shot variants are enemy-to-enemy effects instead.
 Unique Telekinesis behaviours come from typed `PowerBehaviorDefinition` assets under
 `Superpowers/Behaviors`, not generic magic fields on the action:
 
-- **MultiShot** — three straight/spread bolts at full damage (±12°).
+- **MultiShot** — three straight/spread bolts at full damage (±22.5°).
 - **HyperShot** — requires MultiShot and replaces it with eight bolts at 45° spacing and 60% damage
   each. One cooldown and one charge, never eight independent shots.
 - **MindPierce** — hold Thought Bolt up to 0.8s to scale range and damage from 50% to 150%, with a
@@ -198,7 +199,7 @@ Unique Telekinesis behaviours come from typed `PowerBehaviorDefinition` assets u
 - **HomingChain** — after hitting a foe, the bolt seeks the next one within 4 units, for up to three
   hops; it expires if no next foe is in range. Damage loss is 10% per hop for the base bolt, 20% with
   MultiShot and 30% with HyperShot, floored at 50%.
-- **ParallaxWave** — extends Psi Slash's cone to 2.1 units and fans hit foes out to the outer radius
+- **ParallaxWave** — extends Psi Slash's cone to 2.9 units and fans hit foes out to the outer radius
   over ~0.15s. Bosses take the damage but resist the displacement.
 - **Vanishing**, **Invisibility** and **Ambush Pulse** share one stealth state. Vanishing hides the
   player for 2s when a dash begins; standing still for 5s becomes indefinite invisibility. Normal
@@ -343,8 +344,8 @@ Agreed choices that shape the design. Update this when a decision changes.
   bosses ignore all control. Cooldowns are authored to match the placeholder animations, including
   Northern Star's doubled 3-hit animation. Super Charge **fires on release**, not on press.
 - **Telekinesis.** Second real superpower, and Bow's replacement in Samsara: spacing and control
-  instead of defense. Thought Bolt is a long-range projectile whose hit leases the foe to a 1.2-unit
-  standoff; Psi Slash is a short cone. Its pickup uses a levitating-crystal icon.
+  instead of defense. Thought Bolt is a long-range projectile whose hit leases the foe to a 2.2-unit
+  standoff; Psi Slash is a short psi-wave cone. Its pickup uses a levitating-crystal icon.
   Unique effects are typed `PowerBehaviorDefinition` assets linked from upgrades, never magic fields
   on the action. MultiShot/HyperShot are one cooldown and one charge; HyperShot replaces MultiShot
   after its prerequisite. Mind Pierce charges on hold and fires on release, and is mutually exclusive

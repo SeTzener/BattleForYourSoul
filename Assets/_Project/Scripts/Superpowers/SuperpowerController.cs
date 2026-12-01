@@ -25,7 +25,7 @@ namespace BattleForYourSoul.Superpowers
     public sealed class SuperpowerController : MonoBehaviour
     {
         private const string TelekinesisId = "telekinesis";
-        private const float DefaultTetherStandoff = 1.2f;
+        private const float DefaultTetherStandoff = 2.2f;
         private const float DefaultTetherDuration = 0.25f;
 
         [Header("Definition")]
@@ -107,6 +107,7 @@ namespace BattleForYourSoul.Superpowers
         private bool _primaryCharging;
         private float _primaryChargeElapsed;
         private SuperpowerActionDefinition _chargedAction;
+        private Vector2 _chargeDirection;
         private Action<Enemy, Vector2> _tetherCallback;
         private Material _previewMaterial;
 
@@ -124,8 +125,10 @@ namespace BattleForYourSoul.Superpowers
             _enemyFilter.useLayerMask = true;
             _enemyFilter.layerMask = enemyMask;
 
+            // Projectiles must live in world space. Parenting the pool under the player would drag
+            // every in-flight bolt along with the body, collapsing a MultiShot fan or HyperShot ring
+            // toward the direction of travel. The VFX pool below follows the same rule.
             _poolRoot = new GameObject("Projectiles").transform;
-            _poolRoot.SetParent(transform, false);
             _pool = new PrefabPool<Projectile>(
                 projectilePrefab,
                 _poolRoot,
@@ -353,8 +356,9 @@ namespace BattleForYourSoul.Superpowers
             float duration = pierce != null ? pierce.ChargeDuration : 0.8f;
             float progress = Mathf.Clamp01(_primaryChargeElapsed / Mathf.Max(0.05f, duration));
             SuperpowerActionDefinition action = _chargedAction;
+            Vector2 direction = _chargeDirection;
             CancelPrimaryCharge();
-            FireAction(action, BuildContext(action, true, progress, pierce));
+            FireAction(action, BuildContext(action, true, progress, pierce), direction);
         }
 
         public void TryUseSpecial()
@@ -368,6 +372,9 @@ namespace BattleForYourSoul.Superpowers
             _primaryCharging = true;
             _primaryChargeElapsed = 0f;
             _chargedAction = _primaryAction;
+            // A charged shot commits to its aim on press. Turning while holding must not silently
+            // rotate the preview or the bolt that eventually fires.
+            _chargeDirection = ResolveDirection();
             ShowChargePreview();
             UpdateChargePreview(pierce, 0f);
         }
@@ -382,6 +389,7 @@ namespace BattleForYourSoul.Superpowers
             _primaryCharging = false;
             _primaryChargeElapsed = 0f;
             _chargedAction = null;
+            _chargeDirection = Vector2.zero;
             HideChargePreview();
         }
 
@@ -396,6 +404,15 @@ namespace BattleForYourSoul.Superpowers
         }
 
         private void FireAction(SuperpowerActionDefinition action, AttackContext context)
+        {
+            FireAction(action, context, ResolveDirection());
+        }
+
+        /// <summary>
+        /// Fires one action with an explicit world direction. Mind Pierce uses this so a charged
+        /// bolt keeps the aim locked when the button was pressed.
+        /// </summary>
+        private void FireAction(SuperpowerActionDefinition action, AttackContext context, Vector2 direction)
         {
             if (action == null || _attackCooldown > 0f || Time.timeScale <= 0f)
             {
@@ -414,7 +431,7 @@ namespace BattleForYourSoul.Superpowers
             }
 
             _attackCooldown = action.Cooldown / Mathf.Max(0.01f, _modifiers.FireRateMultiplier);
-            _attackRoutine = StartCoroutine(AttackRoutine(action, context));
+            _attackRoutine = StartCoroutine(AttackRoutine(action, context, direction));
         }
 
         private void CancelAttack()
@@ -442,9 +459,8 @@ namespace BattleForYourSoul.Superpowers
         /// The whole attack lifecycle. Nothing here writes the player's transform: the body is
         /// moved only by <see cref="AttackMovement"/>, and sprites only by <see cref="SuperpowerPosePlayer"/>.
         /// </summary>
-        private IEnumerator AttackRoutine(SuperpowerActionDefinition action, AttackContext context)
+        private IEnumerator AttackRoutine(SuperpowerActionDefinition action, AttackContext context, Vector2 direction)
         {
-            Vector2 direction = ResolveDirection();
             AttackAnimation animation = action.Animation;
 
             bool stepped = attackMove != null && animation.LungeDistance > 0f &&
@@ -696,7 +712,9 @@ namespace BattleForYourSoul.Superpowers
                 return;
             }
 
-            Vector2 direction = ResolveDirection();
+            Vector2 direction = _chargeDirection.sqrMagnitude > 0.0001f
+                ? _chargeDirection
+                : ResolveDirection();
             Vector2 origin = (Vector2)transform.position + direction * 0.2f;
             float scale = pierce != null
                 ? Mathf.Lerp(pierce.MinMultiplier, pierce.MaxMultiplier, progress)

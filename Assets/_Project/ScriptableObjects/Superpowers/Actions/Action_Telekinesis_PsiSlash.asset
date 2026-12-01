@@ -16,7 +16,7 @@ MonoBehaviour:
   shape: 0
   cooldown: 1.5
   damage: 3
-  range: 1.6
+  range: 2.4
   arcDegrees: 120
   lineWidth: 0.4
   hitCount: 1
@@ -34,8 +34,8 @@ MonoBehaviour:
     ContactDamageDisabledDuration: 0
   animation:
     Frames:
-    - {fileID: 21300000, guid: 052b8ecb7910e47afa592a2c8e796647, type: 3}
-    - {fileID: 21300000, guid: 9a5373c6fc4e245729434bf4c6da3894, type: 3}
+    - {fileID: 21300000, guid: c85a7ac8ddd243f0b553d01d122538eb, type: 3}
+    - {fileID: 21300000, guid: 249d395e179443c08d8f9f4fe3e6812b, type: 3}
     FrameDuration: 0.3
     HopOffset: {x: 0, y: 0}
     LungeDistance: 0
@@ -45,8 +45,8 @@ MonoBehaviour:
   projectileSpeed: 0
   projectileLifetime: 0
   projectileSprite: {fileID: 0}
-  hitVfxSprite: {fileID: 21300000, guid: f8067fd66290b4713a87260f1b0da899, type: 3}
+  hitVfxSprite: {fileID: 21300000, guid: e2c0468cc42b470e942a8c5ec05c5b5a, type: 3}
   hitVfxColor: {r: 0.7529412, g: 0.65882355, b: 1, a: 1}
-  hitVfxSize: 1.8
-  hitVfxDuration: 0.2
-  hitVfxSweep: 100
+  hitVfxSize: 2.8
+  hitVfxDuration: 0.3
+  hitVfxSweep: 0

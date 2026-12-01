@@ -55,7 +55,7 @@ namespace BattleForYourSoul.Tests.PlayMode
 
             Assert.IsFalse(foe.IsExternallyControlled, "The lease must expire instead of owning the foe forever.");
             float distance = Vector2.Distance(foe.transform.position, rig.Player.GameObject.transform.position);
-            Assert.That(distance, Is.EqualTo(1.2f).Within(0.25f));
+            Assert.That(distance, Is.EqualTo(2.2f).Within(0.25f));
         }
 
         [UnityTest]
@@ -79,7 +79,7 @@ namespace BattleForYourSoul.Tests.PlayMode
             PowerBehaviorDefinition multi = _fixtures.CreateBehavior(
                 PowerBehaviorKind.MultiShot,
                 ("projectileCount", 3),
-                ("spreadDegrees", 24f),
+                ("spreadDegrees", 45f),
                 ("volleyDamageMultiplier", 1f));
             UpgradeDefinition upgrade = CreateUpgrade("multi-shot", PowerBehaviorKind.MultiShot, multi);
             TelekinesisRig rig = CreateRig(upgrade);
@@ -97,14 +97,47 @@ namespace BattleForYourSoul.Tests.PlayMode
 
             float firstAngle = ShotAngle(rig.Player, 0);
             float lastAngle = ShotAngle(rig.Player, 2);
-            Assert.That(Mathf.Abs(Mathf.DeltaAngle(firstAngle, lastAngle)), Is.EqualTo(24f).Within(1f));
+            Assert.That(Mathf.Abs(Mathf.DeltaAngle(firstAngle, lastAngle)), Is.EqualTo(45f).Within(1f));
+        }
+
+        [UnityTest]
+        public IEnumerator VolleyStaysInWorldSpaceWhenPlayerMoves()
+        {
+            PowerBehaviorDefinition multi = _fixtures.CreateBehavior(
+                PowerBehaviorKind.MultiShot,
+                ("projectileCount", 3),
+                ("spreadDegrees", 45f),
+                ("volleyDamageMultiplier", 1f));
+            TelekinesisRig rig = CreateRig(CreateUpgrade("multi-shot", PowerBehaviorKind.MultiShot, multi));
+
+            yield return FaceRight(rig.Player);
+
+            rig.Player.Superpower.TryUsePrimary();
+            yield return null;
+
+            Transform root = FindPoolRoot(rig.Player);
+            Assert.That(root, Is.Not.Null);
+            Assert.IsNull(root.parent, "In-flight bolts must not inherit the player's transform.");
+
+            Vector3[] before = { ShotPosition(rig.Player, 0), ShotPosition(rig.Player, 1), ShotPosition(rig.Player, 2) };
+            float[] beforeAngles = { ShotAngle(rig.Player, 0), ShotAngle(rig.Player, 1), ShotAngle(rig.Player, 2) };
+
+            rig.Player.Movement.TeleportTo(new Vector2(0f, 4f));
+            Physics2D.SyncTransforms();
+
+            for (int i = 0; i < before.Length; i++)
+            {
+                Assert.That(Vector3.Distance(before[i], ShotPosition(rig.Player, i)), Is.LessThan(0.001f),
+                    "Moving the player must not drag a launched bolt.");
+                Assert.That(Mathf.Abs(Mathf.DeltaAngle(beforeAngles[i], ShotAngle(rig.Player, i))), Is.LessThan(1f));
+            }
         }
 
         [UnityTest]
         public IEnumerator HyperShotReplacesMultiShotWithEightLowerDamageBolts()
         {
             PowerBehaviorDefinition multi = _fixtures.CreateBehavior(
-                PowerBehaviorKind.MultiShot, ("projectileCount", 3), ("spreadDegrees", 24f));
+                PowerBehaviorKind.MultiShot, ("projectileCount", 3), ("spreadDegrees", 45f));
             PowerBehaviorDefinition hyper = _fixtures.CreateBehavior(
                 PowerBehaviorKind.HyperShot,
                 ("projectileCount", 8),
@@ -123,6 +156,51 @@ namespace BattleForYourSoul.Tests.PlayMode
             for (int i = 0; i < 8; i++)
             {
                 Assert.AreEqual(1.2f, ShotDamage(rig.Player, i), 0.0001f);
+            }
+
+            Assert.That(
+                Mathf.Abs(Mathf.DeltaAngle(ShotAngle(rig.Player, 0), ShotAngle(rig.Player, 1))),
+                Is.EqualTo(45f).Within(1f));
+        }
+
+        [UnityTest]
+        public IEnumerator HyperShotWithHomingChainKeepsRingBeforeFirstHit()
+        {
+            PowerBehaviorDefinition multi = _fixtures.CreateBehavior(
+                PowerBehaviorKind.MultiShot, ("projectileCount", 3), ("spreadDegrees", 45f));
+            PowerBehaviorDefinition hyper = _fixtures.CreateBehavior(
+                PowerBehaviorKind.HyperShot,
+                ("projectileCount", 8),
+                ("spreadDegrees", 360f),
+                ("volleyDamageMultiplier", 0.6f));
+            PowerBehaviorDefinition chain = _fixtures.CreateBehavior(
+                PowerBehaviorKind.HomingChain,
+                ("maxHops", 2),
+                ("searchRadius", 5f),
+                ("falloffPerHit", 0.1f));
+            TelekinesisRig rig = CreateRig(
+                CreateUpgrade("multi-shot", PowerBehaviorKind.MultiShot, multi),
+                CreateUpgrade("hyper-shot", PowerBehaviorKind.HyperShot, hyper),
+                CreateUpgrade("homing-chain", PowerBehaviorKind.HomingChain, chain));
+
+            yield return FaceRight(rig.Player);
+
+            rig.Player.Superpower.TryUsePrimary();
+            yield return null;
+
+            float[] launchAngles = new float[8];
+            for (int i = 0; i < launchAngles.Length; i++)
+            {
+                launchAngles[i] = ShotAngle(rig.Player, i);
+            }
+
+            yield return new WaitForSeconds(0.2f);
+
+            Assert.AreEqual(8, ActiveShotCount(rig.Player), "No target has been hit yet, so the whole ring survives.");
+            for (int i = 0; i < launchAngles.Length; i++)
+            {
+                Assert.That(Mathf.Abs(Mathf.DeltaAngle(launchAngles[i], ShotAngle(rig.Player, i))), Is.LessThan(1f),
+                    "Homing Chain must not steer a bolt before its first hit.");
             }
 
             Assert.That(
@@ -169,6 +247,39 @@ namespace BattleForYourSoul.Tests.PlayMode
             Assert.AreEqual(94f, first.Health.Current, 0.0001f);
             Assert.AreEqual(94.6f, second.Health.Current, 0.0001f, "Second hit loses 10%.");
             Assert.AreEqual(95.14f, third.Health.Current, 0.0001f, "Falloff compounds per extra enemy.");
+        }
+
+        [UnityTest]
+        public IEnumerator MindPierceLocksAimWhenChargeStarts()
+        {
+            PowerBehaviorDefinition pierce = _fixtures.CreateBehavior(
+                PowerBehaviorKind.MindPierce,
+                ("chargeDuration", 0.2f),
+                ("minMultiplier", 0.5f),
+                ("maxMultiplier", 1.5f),
+                ("pierceCount", 3));
+            TelekinesisRig rig = CreateRig(4f, CreateUpgrade("mind-pierce", PowerBehaviorKind.MindPierce, pierce));
+
+            yield return FaceRight(rig.Player);
+
+            rig.Player.Superpower.TryUsePrimary();
+            LineRenderer preview = PlayModeFixtures.GetField<LineRenderer>(rig.Player.Superpower, "chargePreview");
+            Assert.IsNotNull(preview);
+            Vector2 lockedDirection = ((Vector2)preview.GetPosition(1) - (Vector2)preview.GetPosition(0)).normalized;
+
+            rig.Player.Input.Move = Vector2.up;
+            yield return null;
+            rig.Player.Input.Move = Vector2.zero;
+
+            Vector2 afterTurn = ((Vector2)preview.GetPosition(1) - (Vector2)preview.GetPosition(0)).normalized;
+            Assert.That(Vector2.Distance(lockedDirection, afterTurn), Is.LessThan(0.01f),
+                "Turning while charging must not rotate the locked preview.");
+
+            rig.Player.Superpower.ReleasePrimary();
+            Assert.AreEqual(1, ActiveShotCount(rig.Player));
+            Vector2 shotDirection = ShotVelocity(rig.Player, 0).normalized;
+            Assert.That(Vector2.Distance(lockedDirection, shotDirection), Is.LessThan(0.02f),
+                "The released bolt must keep the aim committed when the charge began.");
         }
 
         [UnityTest]
@@ -222,7 +333,7 @@ namespace BattleForYourSoul.Tests.PlayMode
                 ("radius", 2.1f));
             UpgradeDefinition upgrade = CreateUpgrade("parallax-wave", PowerBehaviorKind.ParallaxWave, parallax);
             TelekinesisRig rig = CreateRig(upgrade);
-            Enemy foe = CreateEnemy("Foe", new Vector2(1.9f, 0f), rig);
+            Enemy foe = CreateEnemy("Foe", new Vector2(3f, 0f), rig);
             Enemy boss = CreateEnemy("Boss", new Vector2(1.8f, 0.3f), rig, EnemyRank.Boss);
 
             yield return FaceRight(rig.Player);
@@ -230,13 +341,29 @@ namespace BattleForYourSoul.Tests.PlayMode
             rig.Player.Superpower.TryUseSpecial();
             yield return null;
 
-            Assert.AreEqual(97f, foe.Health.Current, 0.0001f, "Range bonus should reach beyond the base 1.6 cone.");
+            Assert.AreEqual(97f, foe.Health.Current, 0.0001f, "Range bonus should reach beyond the base 2.4 cone.");
             Assert.IsTrue(foe.IsExternallyControlled);
             Vector2 fanTarget = PlayModeFixtures.GetField<Vector2>(foe, "_controlTarget");
             Assert.That(fanTarget.magnitude, Is.EqualTo(2.1f).Within(0.05f));
 
             Assert.AreEqual(97f, boss.Health.Current, 0.0001f);
             Assert.IsFalse(boss.IsExternallyControlled, "Bosses resist Parallax's displacement.");
+        }
+
+        [UnityTest]
+        public IEnumerator PsiSlashReaches2_4UnitsButNotBeyond()
+        {
+            TelekinesisRig rig = CreateRig();
+            Enemy inRange = CreateEnemy("InRange", new Vector2(2.2f, 0f), rig);
+            Enemy outOfRange = CreateEnemy("OutOfRange", new Vector2(2.8f, 0f), rig);
+
+            yield return FaceRight(rig.Player);
+
+            rig.Player.Superpower.TryUseSpecial();
+            yield return null;
+
+            Assert.AreEqual(97f, inRange.Health.Current, 0.0001f);
+            Assert.AreEqual(100f, outOfRange.Health.Current, 0.0001f);
         }
 
         [UnityTest]
@@ -410,14 +537,14 @@ namespace BattleForYourSoul.Tests.PlayMode
                 SuperpowerAttackShape.MeleeArc,
                 cooldown: 1.5f,
                 damage: 3f,
-                range: 1.6f,
+                range: 2.4f,
                 arcDegrees: 120f,
                 hitVfxSprite: vfxSprite);
             SuperpowerDefinition superpower = _fixtures.CreateSuperpower(primary, special, "telekinesis");
 
             PowerBehaviorDefinition tether = _fixtures.CreateBehavior(
                 PowerBehaviorKind.KineticTether,
-                ("standoffDistance", 1.2f),
+                ("standoffDistance", 2.2f),
                 ("tetherDuration", 1.2f));
             EnemyRegistry registry = _fixtures.CreateEnemyRegistry();
             RunUpgradeState run = _fixtures.CreateRunUpgrades(taken);
@@ -474,9 +601,24 @@ namespace BattleForYourSoul.Tests.PlayMode
             return (bolt, () => releases);
         }
 
+        /// <summary>The projectile pool is a world-space scene root, not a child of the player.</summary>
+        private static Transform FindPoolRoot(TestPlayer player)
+        {
+            GameObject[] roots = player.Superpower.gameObject.scene.GetRootGameObjects();
+            for (int i = 0; i < roots.Length; i++)
+            {
+                if (roots[i].name == "Projectiles")
+                {
+                    return roots[i].transform;
+                }
+            }
+
+            return null;
+        }
+
         private static int ActiveShotCount(TestPlayer player)
         {
-            Transform root = player.Superpower.transform.Find("Projectiles");
+            Transform root = FindPoolRoot(player);
             Assert.That(root, Is.Not.Null);
 
             int count = 0;
@@ -493,19 +635,32 @@ namespace BattleForYourSoul.Tests.PlayMode
 
         private static float ShotDamage(TestPlayer player, int index)
         {
-            Transform root = player.Superpower.transform.Find("Projectiles");
+            Transform root = FindPoolRoot(player);
             Assert.That(root, Is.Not.Null);
             Assert.That(root.childCount, Is.GreaterThan(index));
             return PlayModeFixtures.GetField<float>(
                 root.GetChild(index).GetComponent<Projectile>(), "_damage");
         }
 
-        private static float ShotAngle(TestPlayer player, int index)
+        private static Vector2 ShotVelocity(TestPlayer player, int index)
         {
-            Transform root = player.Superpower.transform.Find("Projectiles");
+            Transform root = FindPoolRoot(player);
             Assert.That(root, Is.Not.Null);
             Assert.That(root.childCount, Is.GreaterThan(index));
-            Vector2 velocity = root.GetChild(index).GetComponent<Rigidbody2D>().linearVelocity;
+            return root.GetChild(index).GetComponent<Rigidbody2D>().linearVelocity;
+        }
+
+        private static Vector3 ShotPosition(TestPlayer player, int index)
+        {
+            Transform root = FindPoolRoot(player);
+            Assert.That(root, Is.Not.Null);
+            Assert.That(root.childCount, Is.GreaterThan(index));
+            return root.GetChild(index).position;
+        }
+
+        private static float ShotAngle(TestPlayer player, int index)
+        {
+            Vector2 velocity = ShotVelocity(player, index);
             return Mathf.Atan2(velocity.y, velocity.x) * Mathf.Rad2Deg;
         }
 

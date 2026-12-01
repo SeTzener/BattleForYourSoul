@@ -79,7 +79,7 @@ namespace BattleForYourSoul.Superpowers
 
         [Header("Kinetic tether")]
         [Tooltip("Distance from the player where a pulled enemy stops.")]
-        [SerializeField, Min(0.1f)] private float standoffDistance = 1.2f;
+        [SerializeField, Min(0.1f)] private float standoffDistance = 2.2f;
 
         [Tooltip("Stagger applied by Ambush Pulse, in seconds.")]
         [SerializeField, Min(0f)] private float staggerDuration = 0.2f;

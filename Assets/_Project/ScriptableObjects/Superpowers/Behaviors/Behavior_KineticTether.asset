@@ -24,7 +24,7 @@ MonoBehaviour:
   falloffPerHit: 0.1
   minDamageMultiplier: 0.5
   searchRadius: 4
-  standoffDistance: 1.2
+  standoffDistance: 2.2
   staggerDuration: 0.2
   volleyDamageMultiplier: 1
   pierceCount: 1

@@ -67,6 +67,7 @@ namespace BattleForYourSoul.EditorTools
         private const string ProjectileSpritePath = "Assets/_Project/Art/VFX/Projectile_Bolt.png";
         private const string ArrowSpritePath = "Assets/_Project/Art/VFX/Projectile_Arrow.png";
         private const string SlashVfxSpritePath = "Assets/_Project/Art/VFX/VFX_Slash.png";
+        private const string PsiWaveVfxSpritePath = "Assets/_Project/Art/VFX/VFX_PsiWave.png";
         private const string ThrustVfxSpritePath = "Assets/_Project/Art/VFX/VFX_Thrust.png";
         private const string SwordSpritePath = "Assets/_Project/Art/Items/Superpower_Sword.png";
         private const string SpearSpritePath = "Assets/_Project/Art/Items/Superpower_Spear.png";
@@ -555,6 +556,7 @@ namespace BattleForYourSoul.EditorTools
             paths.AddRange(Anim("Bow_Spread", 3));
             paths.AddRange(Anim("Telekinesis_Bolt", 2));
             paths.AddRange(Anim("Telekinesis_Slash", 2));
+            paths.AddRange(Anim("Telekinesis_Wave", 2));
             return paths.ToArray();
         }
 
@@ -701,13 +703,13 @@ namespace BattleForYourSoul.EditorTools
                 PsiSlash = EnsureSuperpowerAction(new ActionSeed
                 {
                     FileName = "Action_Telekinesis_PsiSlash", DisplayName = "Psi Slash", Shape = SuperpowerAttackShape.MeleeArc,
-                    Cooldown = 1.5f, Damage = 3f, Range = 1.6f, ArcDegrees = 120f, LineWidth = 0.4f,
+                    Cooldown = 1.5f, Damage = 3f, Range = 2.4f, ArcDegrees = 120f, LineWidth = 0.4f,
                     HitCount = 1,
-                    HitVfxSpritePath = SlashVfxSpritePath, HitVfxColor = new Color32(192, 168, 255, 255),
-                    HitVfxSize = 1.8f, HitVfxDuration = 0.2f, HitVfxSweep = 100f,
+                    HitVfxSpritePath = PsiWaveVfxSpritePath, HitVfxColor = new Color32(192, 168, 255, 255),
+                    HitVfxSize = 2.8f, HitVfxDuration = 0.3f, HitVfxSweep = 0f,
                     Animation = new AnimationSeed
                     {
-                        FramePaths = Anim("Telekinesis_Slash", 2), FrameDuration = 0.3f, LungeDuration = 0.3f,
+                        FramePaths = Anim("Telekinesis_Wave", 2), FrameDuration = 0.3f, LungeDuration = 0.3f,
                     },
                 }),
             };
@@ -919,7 +921,7 @@ namespace BattleForYourSoul.EditorTools
             return new PowerBehaviors
             {
                 Tether = EnsurePowerBehavior("Behavior_KineticTether", "kinetic-tether", PowerBehaviorKind.KineticTether,
-                    standoffDistance: 1.2f, tetherDuration: 0.25f),
+                    standoffDistance: 2.2f, tetherDuration: 0.25f),
                 Vanishing = EnsurePowerBehavior("Behavior_Vanishing", "vanishing", PowerBehaviorKind.Vanishing,
                     duration: 2f),
                 IdleInvisibility = EnsurePowerBehavior("Behavior_IdleInvisibility", "idle-invisibility", PowerBehaviorKind.IdleInvisibility,
@@ -927,7 +929,7 @@ namespace BattleForYourSoul.EditorTools
                 AmbushPulse = EnsurePowerBehavior("Behavior_AmbushPulse", "ambush-pulse", PowerBehaviorKind.AmbushPulse,
                     maxMultiplier: 1.3f, staggerDuration: 0.2f),
                 MultiShot = EnsurePowerBehavior("Behavior_MultiShot", "multi-shot", PowerBehaviorKind.MultiShot,
-                    projectileCount: 3, spreadDegrees: 24f, volleyDamageMultiplier: 1f),
+                    projectileCount: 3, spreadDegrees: 45f, volleyDamageMultiplier: 1f),
                 HyperShot = EnsurePowerBehavior("Behavior_HyperShot", "hyper-shot", PowerBehaviorKind.HyperShot,
                     projectileCount: 8, spreadDegrees: 360f, volleyDamageMultiplier: 0.6f),
                 MindPierce = EnsurePowerBehavior("Behavior_MindPierce", "mind-pierce", PowerBehaviorKind.MindPierce,
@@ -951,12 +953,12 @@ namespace BattleForYourSoul.EditorTools
             float minMultiplier = 0.5f,
             float maxMultiplier = 1.5f,
             int projectileCount = 3,
-            float spreadDegrees = 24f,
+            float spreadDegrees = 45f,
             int maxHops = 3,
             float falloffPerHit = 0.1f,
             float minDamageMultiplier = 0.5f,
             float searchRadius = 4f,
-            float standoffDistance = 1.2f,
+            float standoffDistance = 2.2f,
             float staggerDuration = 0.2f,
             float volleyDamageMultiplier = 1f,
             int pierceCount = 1,
@@ -1931,6 +1933,7 @@ namespace BattleForYourSoul.EditorTools
                            LoadSprite(TelekinesisSpritePath) == null ||
                            LoadSprite(ArrowSpritePath) == null ||
                            LoadSprite(SlashVfxSpritePath) == null ||
+                           LoadSprite(PsiWaveVfxSpritePath) == null ||
                            LoadSprite(ThrustVfxSpritePath) == null;
 
             // Check every authored pose, not just Punch: a single missing frame would otherwise leave

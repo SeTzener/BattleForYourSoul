@@ -321,22 +321,23 @@ superpower, not just Superstrength. Do not move that renderer back to the root.
 
 `Superpower_Telekinesis.asset` has **0 defense** and authors two actions: `Action_Telekinesis_ThoughtBolt`
 (0.4s cooldown, 2 damage, 9-unit range, one projectile) and `Action_Telekinesis_PsiSlash` (1.5s
-cooldown, 3 damage, 1.6-unit range, 120° arc, one hit frame). Thought Bolt is inherently tethering and
-never reflects off geometry; Bow keeps geometry ricochet. All numbers below are first-pass placeholders.
+cooldown, 3 damage, 2.4-unit range, 120° arc, one hit frame). Psi Slash shows a forward psi wave with
+a two-palm cast, not a sword slash. Thought Bolt is inherently tethering and never reflects off
+geometry; Bow keeps geometry ricochet. All numbers below are first-pass placeholders.
 
 Ten profiles are seeded under `Superpowers/Behaviors/`. Edit the asset, not the upgrade or scene:
 
 | Profile | Fields that matter | Effect |
 |---|---|---|
-| `Behavior_KineticTether` | `standoffDistance: 1.2`, `tetherDuration: 0.25` | Inherent Thought Bolt pull; wired directly to `KineticTether`, not granted by an upgrade |
+| `Behavior_KineticTether` | `standoffDistance: 2.2`, `tetherDuration: 0.25` | Inherent Thought Bolt pull; wired directly to `KineticTether`, not granted by an upgrade |
 | `Behavior_Vanishing` | `duration: 2` | Dash starts a 2s hide from normal enemies |
 | `Behavior_IdleInvisibility` | `duration: 5` | Idle for 5s to become invisible indefinitely |
 | `Behavior_AmbushPulse` | `maxMultiplier: 1.3`, `staggerDuration: 0.2` | First attack out of stealth gains +30% damage and staggers |
-| `Behavior_MultiShot` | `projectileCount: 3`, `spreadDegrees: 24`, `volleyDamageMultiplier: 1` | Three full-damage bolts (±12°) on one cooldown |
+| `Behavior_MultiShot` | `projectileCount: 3`, `spreadDegrees: 45`, `volleyDamageMultiplier: 1` | Three full-damage bolts (±22.5°) on one cooldown |
 | `Behavior_HyperShot` | `projectileCount: 8`, `spreadDegrees: 360`, `volleyDamageMultiplier: 0.6` | Requires MultiShot; replaces it with an even ring of eight bolts at 60% damage |
 | `Behavior_MindPierce` | `chargeDuration: 0.8`, `minMultiplier: 0.5`, `maxMultiplier: 1.5`, `falloffPerHit: 0.1`, `minDamageMultiplier: 0.5`, `pierceCount: 4` | Hold to charge range/damage and a live trajectory preview; release to fire a piercing bolt |
 | `Behavior_HomingChain` | `maxHops: 3`, `searchRadius: 4`, `falloffPerHit: 0.1`, `minDamageMultiplier: 0.5` | Hops enemy-to-enemy and expires with no next target; MultiShot adds 0.1 loss, HyperShot adds 0.2 |
-| `Behavior_ParallaxWave` | `duration: 0.15`, `rangeBonus: 0.5`, `radius: 2.1` | Extends Psi Slash to 2.1 units and fans struck foes outward over ~0.15s |
+| `Behavior_ParallaxWave` | `duration: 0.15`, `rangeBonus: 0.5`, `radius: 2.1` | Extends Psi Slash to 2.9 units and fans struck foes out to a 2.1-unit ring over ~0.15s |
 | `Behavior_InvisibleShield` | `radius: 1.6`, `deflectChance: 0.25`, `pityThreshold: 4`, `blockedXp: 1` | Projectile-only radial deflect; one roll per bolt, guaranteed after three misses, +1 XP per block |
 
 `KineticTether` drives enemies through `Enemy`'s external-control lease — do not write enemy

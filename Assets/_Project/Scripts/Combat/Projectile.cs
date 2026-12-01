@@ -273,7 +273,10 @@ namespace BattleForYourSoul.Combat
                 return;
             }
 
-            if (_options.HomingHops > 0)
+            // Homing Chain is enemy-to-enemy: a bolt keeps its launched course until it actually
+            // hits a foe. Acquiring a target on frame one would steer every bolt of a volley toward
+            // the same nearest enemy and erase the authored spread.
+            if (_options.HomingHops > 0 && _homingTarget != null)
             {
                 TrackHomingTarget();
             }
@@ -281,7 +284,7 @@ namespace BattleForYourSoul.Combat
 
         private void TrackHomingTarget()
         {
-            if (_homingTarget == null || !_homingTarget.gameObject.activeInHierarchy ||
+            if (!_homingTarget.gameObject.activeInHierarchy ||
                 _homingTarget.Health == null || !_homingTarget.Health.IsAlive)
             {
                 _homingTarget = FindHomingTarget();

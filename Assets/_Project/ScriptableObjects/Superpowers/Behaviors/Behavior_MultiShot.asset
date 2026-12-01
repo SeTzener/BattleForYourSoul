@@ -19,7 +19,7 @@ MonoBehaviour:
   minMultiplier: 0.5
   maxMultiplier: 1.5
   projectileCount: 3
-  spreadDegrees: 24
+  spreadDegrees: 45
   maxHops: 3
   falloffPerHit: 0.1
   minDamageMultiplier: 0.5

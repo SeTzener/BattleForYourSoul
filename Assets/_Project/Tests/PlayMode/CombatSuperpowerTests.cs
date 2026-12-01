@@ -142,7 +142,7 @@ namespace BattleForYourSoul.Tests.PlayMode
 
             player.Superpower.TryUsePrimary();
 
-            Transform poolRoot = player.Superpower.transform.Find("Projectiles");
+            Transform poolRoot = FindPoolRoot(player);
             Assert.That(poolRoot, Is.Not.Null);
             Assert.AreEqual(3, poolRoot.childCount);
 
@@ -237,6 +237,21 @@ namespace BattleForYourSoul.Tests.PlayMode
             Assert.IsFalse(vfx.gameObject.activeSelf);
 
             Assert.AreSame(vfx, pool.Get());
+        }
+
+        /// <summary>The projectile pool is a world-space scene root, not a child of the player.</summary>
+        private static Transform FindPoolRoot(TestPlayer player)
+        {
+            GameObject[] roots = player.Superpower.gameObject.scene.GetRootGameObjects();
+            for (int i = 0; i < roots.Length; i++)
+            {
+                if (roots[i].name == "Projectiles")
+                {
+                    return roots[i].transform;
+                }
+            }
+
+            return null;
         }
 
         private TestPlayer CreateArmedPlayer()
