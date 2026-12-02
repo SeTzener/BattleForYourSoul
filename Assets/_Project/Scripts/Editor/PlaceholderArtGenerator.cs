@@ -424,6 +424,31 @@ namespace BattleForYourSoul.EditorTools
             FillRect(fist, 16, 16, 4, 8, 8, 1, skinShade);
             FillRect(fist, 16, 16, 5, 12, 6, 2, wrap);
             WriteSprite("Assets/_Project/Art/Items/Superpower_Fists.png", fist, 16, 16, SpriteAlignment.BottomCenter);
+
+            // Telekinesis: a levitating crystal pushed by visible force arcs. Distinct from the
+            // old mind's eye so the pickup reads at a glance on the pedestal.
+            var mind = new Color32[16 * 16];
+            var aura = new Color32(124, 104, 236, 90);
+            var shadow = new Color32(104, 88, 196, 255);
+            var crystal = new Color32(176, 208, 255, 255);
+            var highlight = new Color32(238, 248, 255, 255);
+            var force = new Color32(196, 168, 252, 210);
+            var spark = new Color32(252, 232, 148, 255);
+
+            FillDiamond(mind, 16, 16, 8, 8, 6, 6, aura);
+            FillDiamond(mind, 16, 16, 8, 7, 3, 4, shadow);
+            FillDiamond(mind, 16, 16, 8, 8, 2, 3, crystal);
+            FillRect(mind, 16, 16, 8, 10, 1, 2, highlight);
+            FillRect(mind, 16, 16, 7, 9, 1, 1, highlight);
+            FillRect(mind, 16, 16, 1, 5, 2, 1, force);
+            FillRect(mind, 16, 16, 0, 6, 2, 1, force);
+            FillRect(mind, 16, 16, 1, 7, 2, 1, force);
+            FillRect(mind, 16, 16, 13, 5, 2, 1, force);
+            FillRect(mind, 16, 16, 14, 6, 2, 1, force);
+            FillRect(mind, 16, 16, 13, 7, 2, 1, force);
+            FillRect(mind, 16, 16, 3, 12, 1, 2, spark);
+            FillRect(mind, 16, 16, 12, 11, 1, 2, spark);
+            WriteSprite("Assets/_Project/Art/Items/Superpower_Telekinesis.png", mind, 16, 16, SpriteAlignment.BottomCenter);
         }
 
         /// <summary>
@@ -441,6 +466,17 @@ namespace BattleForYourSoul.EditorTools
             FillArc(slash, w, h, 16, 16, 8, 15, 78f, new Color32(150, 200, 255, 110));
             FillArc(slash, w, h, 16, 16, 10, 14, 70f, new Color32(255, 255, 255, 255));
             WriteSprite("Assets/_Project/Art/VFX/VFX_Slash.png", slash, w, h, SpriteAlignment.Center);
+
+            // Telekinesis: concentric forward ripples instead of a sword crescent. A faint broad
+            // pulse behind a bright crest, plus a few motes past it, reads as a telekinetic wave.
+            var wave = new Color32[w * h];
+            FillArc(wave, w, h, 16, 16, 7, 10, 62f, new Color32(255, 255, 255, 90));
+            FillArc(wave, w, h, 16, 16, 11, 14, 58f, new Color32(255, 255, 255, 190));
+            FillArc(wave, w, h, 16, 16, 15, 17, 52f, new Color32(255, 255, 255, 255));
+            FillRect(wave, w, h, 28, 11, 1, 1, new Color32(255, 255, 255, 200));
+            FillRect(wave, w, h, 30, 15, 1, 1, new Color32(255, 255, 255, 255));
+            FillRect(wave, w, h, 28, 19, 1, 1, new Color32(255, 255, 255, 200));
+            WriteSprite("Assets/_Project/Art/VFX/VFX_PsiWave.png", wave, w, h, SpriteAlignment.Center);
 
             // Spear: a narrow tapered streak with a bright core, pointing right.
             var thrust = new Color32[w * h];
@@ -489,6 +525,7 @@ namespace BattleForYourSoul.EditorTools
             public int TrailRise;
             public int BodyY;
             public bool Crouch;
+            public bool PalmsForward;
             public Color32 Accent;
         }
 
@@ -562,6 +599,18 @@ namespace BattleForYourSoul.EditorTools
                 new Pose { LeadReach = 2, LeadRise = 3, TrailReach = 3, TrailRise = 1, Accent = gold },
                 new Pose { LeadReach = 4, LeadRise = 4, TrailReach = 4, TrailRise = 2, Accent = gold },
                 new Pose { LeadReach = 3, LeadRise = 5, TrailReach = 5, TrailRise = 3, Accent = gold });
+            var psi = new Color32(176, 144, 252, 255);
+            Frames("Telekinesis_Bolt",
+                new Pose { LeadReach = 3, LeadRise = 2, Accent = psi },
+                new Pose { LeadReach = 6, LeadRise = 3, Accent = psi });
+            Frames("Telekinesis_Slash",
+                new Pose { LeadReach = 4, LeadRise = 4, TrailReach = 3, TrailRise = 2, Accent = psi },
+                new Pose { LeadReach = 6, LeadRise = -1, TrailReach = 5, TrailRise = 1, Accent = psi });
+            // Psi Slash now pushes a wave with both palms rather than swinging a blade. The trail
+            // arm reaches forward too, so the silhouette never reads as a sword pose.
+            Frames("Telekinesis_Wave",
+                new Pose { LeadReach = 4, LeadRise = 3, PalmsForward = true, Accent = psi },
+                new Pose { LeadReach = 6, LeadRise = 1, PalmsForward = true, Accent = psi });
         }
 
         private static void WritePose(string path, Pose pose, Color32 skin, Color32 shirt, Color32 pants, Color32 boot)
@@ -589,17 +638,21 @@ namespace BattleForYourSoul.EditorTools
             FillEllipse(px, w, h, 8, headY + 2, 4, 2, new Color32(90, 58, 42, 255));
 
             int shoulderY = torsoY + 6;
-            DrawArm(px, w, h, 11, shoulderY, 11 + pose.LeadReach, shoulderY + pose.LeadRise, shirt, 2);
-            DrawArm(px, w, h, 5, shoulderY, 5 - pose.TrailReach, shoulderY + pose.TrailRise, shirt, 2);
+            int leadX = 11 + pose.LeadReach;
+            int leadY = shoulderY + pose.LeadRise;
+            int trailX = pose.PalmsForward ? 8 : 5 - pose.TrailReach;
+            int trailY = pose.PalmsForward ? shoulderY + 1 : shoulderY + pose.TrailRise;
+            DrawArm(px, w, h, 11, shoulderY, leadX, leadY, shirt, 2);
+            DrawArm(px, w, h, 5, shoulderY, trailX, trailY, shirt, 2);
 
-            if (pose.LeadReach > 0 || pose.LeadRise != 0 || pose.Accent.r > 200)
+            if (pose.PalmsForward || pose.LeadReach > 0 || pose.LeadRise != 0 || pose.Accent.r > 200)
             {
-                FillEllipse(px, w, h, 11 + pose.LeadReach, shoulderY + pose.LeadRise, 2, 2, pose.Accent);
+                FillEllipse(px, w, h, leadX, leadY, 2, 2, pose.Accent);
             }
 
-            if (pose.TrailReach > 0)
+            if (pose.PalmsForward || pose.TrailReach > 0)
             {
-                FillEllipse(px, w, h, 5 - pose.TrailReach, shoulderY + pose.TrailRise, 2, 2, pose.Accent);
+                FillEllipse(px, w, h, trailX, trailY, 2, 2, pose.Accent);
             }
 
             WriteSprite(path, px, w, h, SpriteAlignment.BottomCenter);

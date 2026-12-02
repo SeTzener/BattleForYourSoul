@@ -17,21 +17,39 @@ MonoBehaviour:
   enemyPlacements:
   - enemy: {fileID: 11400000, guid: 71de66f40e77b46daaa3cf076ed98039, type: 2}
     position: {x: -6, y: -0.5}
+    requiresInvisibleShield: 0
   - enemy: {fileID: 11400000, guid: 71de66f40e77b46daaa3cf076ed98039, type: 2}
     position: {x: -5, y: 2}
+    requiresInvisibleShield: 0
   - enemy: {fileID: 11400000, guid: 71de66f40e77b46daaa3cf076ed98039, type: 2}
     position: {x: -3, y: 0.5}
+    requiresInvisibleShield: 0
   - enemy: {fileID: 11400000, guid: 71de66f40e77b46daaa3cf076ed98039, type: 2}
     position: {x: -1, y: 2.2}
+    requiresInvisibleShield: 0
   - enemy: {fileID: 11400000, guid: 71de66f40e77b46daaa3cf076ed98039, type: 2}
     position: {x: 1, y: 0.8}
+    requiresInvisibleShield: 0
   - enemy: {fileID: 11400000, guid: 71de66f40e77b46daaa3cf076ed98039, type: 2}
     position: {x: 3, y: 2.2}
+    requiresInvisibleShield: 0
   - enemy: {fileID: 11400000, guid: 71de66f40e77b46daaa3cf076ed98039, type: 2}
     position: {x: 5, y: 0.5}
+    requiresInvisibleShield: 0
   - enemy: {fileID: 11400000, guid: 71de66f40e77b46daaa3cf076ed98039, type: 2}
     position: {x: 6, y: 2}
+    requiresInvisibleShield: 0
   - enemy: {fileID: 11400000, guid: 71de66f40e77b46daaa3cf076ed98039, type: 2}
     position: {x: -2, y: -1.5}
+    requiresInvisibleShield: 0
   - enemy: {fileID: 11400000, guid: 71de66f40e77b46daaa3cf076ed98039, type: 2}
     position: {x: 2, y: -1.2}
+    requiresInvisibleShield: 0
+  - enemy: {fileID: 11400000, guid: b4e6bb08e769e478e8d3880c4353c713, type: 2}
+    position: {x: -4, y: 2.5}
+    requiresInvisibleShield: 1
+  - enemy: {fileID: 11400000, guid: b4e6bb08e769e478e8d3880c4353c713, type: 2}
+    position: {x: 4, y: 2.5}
+    requiresInvisibleShield: 1
+  superpowerSelectionStage: 0
+  activeDoorIndices: 

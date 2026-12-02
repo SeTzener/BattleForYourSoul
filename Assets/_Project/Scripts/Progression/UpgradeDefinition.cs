@@ -60,6 +60,17 @@ namespace BattleForYourSoul.Progression
         PowerUp = 1 << 2,
         Hulk = 1 << 3,
         ManOfSteel = 1 << 4,
+
+        // Telekinesis uniques. Existing serialized values above are unchanged.
+        Vanishing = 1 << 5,
+        MultiShot = 1 << 6,
+        HyperShot = 1 << 7,
+        MindPierce = 1 << 8,
+        HomingChain = 1 << 9,
+        ParallaxWave = 1 << 10,
+        AmbushPulse = 1 << 11,
+        InvisibleShield = 1 << 12,
+        IdleInvisibility = 1 << 13,
     }
 
     /// <summary>One additive modifier inside an upgrade, applied on top of everything before it.</summary>
@@ -124,6 +135,9 @@ namespace BattleForYourSoul.Progression
 
         [SerializeField] private SuperpowerUpgradeBehavior behavior;
 
+        [Tooltip("Typed parameters for this upgrade's unique behavior, when it needs any.")]
+        [SerializeField] private PowerBehaviorDefinition behaviorProfile;
+
         [Tooltip("Replaces the primary action while this superpower is equipped.")]
         [SerializeField] private SuperpowerActionDefinition primaryOverride;
 
@@ -141,6 +155,7 @@ namespace BattleForYourSoul.Progression
         public int MaxStacks => Mathf.Max(0, maxStacks);
         public string ExclusiveGroup => exclusiveGroup;
         public SuperpowerUpgradeBehavior Behavior => behavior;
+        public PowerBehaviorDefinition BehaviorProfile => behaviorProfile;
         public SuperpowerActionDefinition PrimaryOverride => primaryOverride;
         public SuperpowerActionDefinition SpecialOverride => specialOverride;
 

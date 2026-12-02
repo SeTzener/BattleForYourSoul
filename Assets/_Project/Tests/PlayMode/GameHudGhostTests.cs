@@ -31,7 +31,7 @@ namespace BattleForYourSoul.Tests.PlayMode
         [UnityTest]
         public IEnumerator GhostHoldsAfterDamageThenShrinksAndSnapsOnHeal()
         {
-            TestPlayer player = _fixtures.CreatePlayer(withWeapon: false);
+            TestPlayer player = _fixtures.CreatePlayer(withSuperpower: false);
             Canvas canvas = _fixtures.NewCanvas();
             Image fill = _fixtures.NewImage("Fill", canvas.transform);
             Image ghost = _fixtures.NewImage("Ghost", canvas.transform);

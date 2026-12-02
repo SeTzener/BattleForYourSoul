@@ -28,5 +28,6 @@ MonoBehaviour:
   - stat: 15
     value: 30
   behavior: 16
+  behaviorProfile: {fileID: 0}
   primaryOverride: {fileID: 0}
   specialOverride: {fileID: 0}
