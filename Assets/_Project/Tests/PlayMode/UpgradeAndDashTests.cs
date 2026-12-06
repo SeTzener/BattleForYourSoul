@@ -5,7 +5,7 @@ using UnityEngine;
 using UnityEngine.TestTools;
 using BattleForYourSoul.Combat;
 using BattleForYourSoul.Progression;
-using BattleForYourSoul.Weapons;
+using BattleForYourSoul.Superpowers;
 
 namespace BattleForYourSoul.Tests.PlayMode
 {
@@ -26,9 +26,9 @@ namespace BattleForYourSoul.Tests.PlayMode
         }
 
         [Test]
-        public void UpgradesAccumulateAndPushToHealthWeaponMovementAndDash()
+        public void UpgradesAccumulateAndPushToHealthSuperpowerMovementAndDash()
         {
-            TestPlayer player = _fixtures.CreatePlayer(withWeapon: true);
+            TestPlayer player = _fixtures.CreatePlayer(withSuperpower: true);
             UpgradeDefinition upgrade = CreateUpgrade(
                 new StatModifier(UpgradeStat.MaxHealthFlat, 20f),
                 new StatModifier(UpgradeStat.DamageFlat, 5f),
@@ -42,7 +42,7 @@ namespace BattleForYourSoul.Tests.PlayMode
             Assert.AreEqual(120f, player.Health.Max, 0.0001f);
             Assert.AreEqual(120f, player.Health.Current, 0.0001f);
 
-            WeaponModifiers modifiers = PlayModeFixtures.GetField<WeaponModifiers>(player.Weapon, "_modifiers");
+            SuperpowerModifiers modifiers = PlayModeFixtures.GetField<SuperpowerModifiers>(player.Superpower, "_modifiers");
             Assert.AreEqual(5f, modifiers.DamageFlat, 0.0001f);
             Assert.AreEqual(1.1f, modifiers.DamageMultiplier, 0.0001f);
             Assert.AreEqual(1.5f, modifiers.FireRateMultiplier, 0.0001f);
@@ -53,29 +53,29 @@ namespace BattleForYourSoul.Tests.PlayMode
             player.Stats.Apply(upgrade);
             Assert.AreEqual(140f, player.Health.Max, 0.0001f);
             Assert.AreEqual(140f, player.Health.Current, 0.0001f);
-            modifiers = PlayModeFixtures.GetField<WeaponModifiers>(player.Weapon, "_modifiers");
+            modifiers = PlayModeFixtures.GetField<SuperpowerModifiers>(player.Superpower, "_modifiers");
             Assert.AreEqual(1.21f, modifiers.DamageMultiplier, 0.0001f);
             Assert.AreEqual(2, PlayModeFixtures.GetField<int>(player.Dash, "_grantedInstantCharges"));
         }
 
         [Test]
-        public void SwappingWeaponKeepsAccumulatedModifiers()
+        public void SwappingSuperpowerKeepsAccumulatedModifiers()
         {
-            TestPlayer player = _fixtures.CreatePlayer(withWeapon: true);
+            TestPlayer player = _fixtures.CreatePlayer(withSuperpower: true);
             UpgradeDefinition upgrade = CreateUpgrade(new StatModifier(UpgradeStat.DamagePercent, 25f));
             player.Stats.Apply(upgrade);
 
-            WeaponDefinition replacement = _fixtures.CreateAsset<WeaponDefinition>();
-            player.Weapon.SetDefinition(replacement);
+            SuperpowerDefinition replacement = _fixtures.CreateAsset<SuperpowerDefinition>();
+            player.Superpower.SetDefinition(replacement);
 
-            WeaponModifiers modifiers = PlayModeFixtures.GetField<WeaponModifiers>(player.Weapon, "_modifiers");
+            SuperpowerModifiers modifiers = PlayModeFixtures.GetField<SuperpowerModifiers>(player.Superpower, "_modifiers");
             Assert.AreEqual(1.25f, modifiers.DamageMultiplier, 0.0001f);
         }
 
         [Test]
         public void NullUpgradeIsIgnored()
         {
-            TestPlayer player = _fixtures.CreatePlayer(withWeapon: false);
+            TestPlayer player = _fixtures.CreatePlayer(withSuperpower: false);
             player.Stats.Apply(null);
 
             Assert.AreEqual(100f, player.Health.Max, 0.0001f);
@@ -114,7 +114,7 @@ namespace BattleForYourSoul.Tests.PlayMode
         public IEnumerator DashUsesTheNormalChargeAndBlocksTheNextPress()
         {
             TestPlayer player = _fixtures.CreatePlayer(
-                withWeapon: false,
+                withSuperpower: false,
                 dashCooldown: 5f,
                 dashDuration: 0.05f,
                 dashGrace: 0.1f);
@@ -143,7 +143,7 @@ namespace BattleForYourSoul.Tests.PlayMode
         public IEnumerator InstantChargeRefillsAfterEveryDash()
         {
             TestPlayer player = _fixtures.CreatePlayer(
-                withWeapon: false,
+                withSuperpower: false,
                 dashCooldown: 5f,
                 dashDuration: 0.05f,
                 dashGrace: 0f);
@@ -167,7 +167,7 @@ namespace BattleForYourSoul.Tests.PlayMode
         public void TeleportCancelsDashAndGrace()
         {
             TestPlayer player = _fixtures.CreatePlayer(
-                withWeapon: false,
+                withSuperpower: false,
                 dashDuration: 5f,
                 dashGrace: 0.2f);
 
@@ -187,7 +187,7 @@ namespace BattleForYourSoul.Tests.PlayMode
         [Test]
         public void DashCannotStartWhileTimeIsFrozen()
         {
-            TestPlayer player = _fixtures.CreatePlayer(withWeapon: false);
+            TestPlayer player = _fixtures.CreatePlayer(withSuperpower: false);
             Time.timeScale = 0f;
 
             player.Input.PressDash();

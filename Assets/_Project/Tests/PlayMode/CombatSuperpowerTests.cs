@@ -1,19 +1,22 @@
 using System.Collections;
+using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
 using BattleForYourSoul.Combat;
+using BattleForYourSoul.Enemies;
 using BattleForYourSoul.Infrastructure;
+using BattleForYourSoul.Progression;
+using BattleForYourSoul.Superpowers;
 using BattleForYourSoul.VFX;
-using BattleForYourSoul.Weapons;
 
 namespace BattleForYourSoul.Tests.PlayMode
 {
     /// <summary>
-    /// Weapon and projectile mechanics on minimal in-code fixtures. Physics queries use the real
+    /// Superpower and projectile mechanics on minimal in-code fixtures. Physics queries use the real
     /// 2D layer setup, but no generated scene or authored content is involved.
     /// </summary>
-    public sealed class CombatWeaponsTests
+    public sealed class CombatSuperpowerTests
     {
         private const int EnemyLayer = 9;
         private const int PlayerLayer = 8;
@@ -40,26 +43,26 @@ namespace BattleForYourSoul.Tests.PlayMode
         public IEnumerator PrimaryAttackRespectsFireRateCooldown()
         {
             TestPlayer player = CreateArmedPlayer();
-            WeaponActionDefinition action = _fixtures.CreateWeaponAction(
-                WeaponAttackShape.MeleeArc,
+            SuperpowerActionDefinition action = _fixtures.CreateSuperpowerAction(
+                SuperpowerAttackShape.MeleeArc,
                 cooldown: 0.4f,
                 damage: 7f,
                 range: 3f,
                 arcDegrees: 90f);
-            player.Weapon.SetDefinition(_fixtures.CreateWeapon(action));
+            player.Superpower.SetDefinition(_fixtures.CreateSuperpower(action));
             Health target = _fixtures.CreateTarget("Front", new Vector2(1.5f, 0f), EnemyLayer);
 
             yield return FaceRight(player);
 
-            player.Weapon.TryUsePrimary();
+            player.Superpower.TryUsePrimary();
             Assert.AreEqual(93f, target.Current, 0.0001f);
 
             // Same frame: still cooling down, so the second press does nothing.
-            player.Weapon.TryUsePrimary();
+            player.Superpower.TryUsePrimary();
             Assert.AreEqual(93f, target.Current, 0.0001f);
 
             yield return new WaitForSeconds(0.45f);
-            player.Weapon.TryUsePrimary();
+            player.Superpower.TryUsePrimary();
             Assert.AreEqual(86f, target.Current, 0.0001f);
         }
 
@@ -67,17 +70,16 @@ namespace BattleForYourSoul.Tests.PlayMode
         public IEnumerator MeleeArcFiltersByLayerAndFacingAndAppliesModifiers()
         {
             TestPlayer player = CreateArmedPlayer();
-            WeaponActionDefinition action = _fixtures.CreateWeaponAction(
-                WeaponAttackShape.MeleeArc,
+            player.Stats.Apply(Upgrade(
+                new StatModifier(UpgradeStat.DamageFlat, 2f),
+                new StatModifier(UpgradeStat.DamagePercent, 50f)));
+
+            SuperpowerActionDefinition action = _fixtures.CreateSuperpowerAction(
+                SuperpowerAttackShape.MeleeArc,
                 damage: 4f,
                 range: 3f,
                 arcDegrees: 60f);
-            player.Weapon.SetDefinition(_fixtures.CreateWeapon(action));
-
-            WeaponModifiers modifiers = WeaponModifiers.Default;
-            modifiers.DamageFlat = 2f;
-            modifiers.DamageMultiplier = 1.5f;
-            player.Weapon.SetModifiers(modifiers);
+            player.Superpower.SetDefinition(_fixtures.CreateSuperpower(action));
 
             Health front = _fixtures.CreateTarget("Front", new Vector2(1.5f, 0f), EnemyLayer);
             Health behind = _fixtures.CreateTarget("Behind", new Vector2(-1.5f, 0f), EnemyLayer);
@@ -85,7 +87,7 @@ namespace BattleForYourSoul.Tests.PlayMode
 
             yield return FaceRight(player);
 
-            player.Weapon.TryUsePrimary();
+            player.Superpower.TryUsePrimary();
 
             // (4 flat + 2) * 1.5 = 9 damage, and only the enemy in front is in the arc and mask.
             Assert.AreEqual(91f, front.Current, 0.0001f);
@@ -97,16 +99,14 @@ namespace BattleForYourSoul.Tests.PlayMode
         public IEnumerator ImpactRadiusReachesNeighboursOutsideTheInitialArc()
         {
             TestPlayer player = CreateArmedPlayer();
-            WeaponActionDefinition action = _fixtures.CreateWeaponAction(
-                WeaponAttackShape.MeleeArc,
+            player.Stats.Apply(Upgrade(new StatModifier(UpgradeStat.ImpactRadius, 2f)));
+
+            SuperpowerActionDefinition action = _fixtures.CreateSuperpowerAction(
+                SuperpowerAttackShape.MeleeArc,
                 damage: 4f,
                 range: 3f,
                 arcDegrees: 60f);
-            player.Weapon.SetDefinition(_fixtures.CreateWeapon(action));
-
-            WeaponModifiers modifiers = WeaponModifiers.Default;
-            modifiers.ImpactRadius = 2f;
-            player.Weapon.SetModifiers(modifiers);
+            player.Superpower.SetDefinition(_fixtures.CreateSuperpower(action));
 
             Health primary = _fixtures.CreateTarget("Primary", new Vector2(3f, 0f), EnemyLayer, radius: 0.4f);
             Health neighbour = _fixtures.CreateTarget("Neighbour", new Vector2(3f, 1.8f), EnemyLayer, radius: 0.4f);
@@ -114,7 +114,7 @@ namespace BattleForYourSoul.Tests.PlayMode
 
             yield return FaceRight(player);
 
-            player.Weapon.TryUsePrimary();
+            player.Superpower.TryUsePrimary();
 
             Assert.AreEqual(96f, primary.Current, 0.0001f);
             Assert.AreEqual(96f, neighbour.Current, 0.0001f);
@@ -125,9 +125,13 @@ namespace BattleForYourSoul.Tests.PlayMode
         public void ProjectileActionFiresExtraShotsWithSpeedModifier()
         {
             TestPlayer player = CreateArmedPlayer();
+            player.Stats.Apply(Upgrade(
+                new StatModifier(UpgradeStat.ExtraProjectiles, 2f),
+                new StatModifier(UpgradeStat.ProjectileSpeedPercent, 50f)));
+
             Sprite sprite = _fixtures.CreateSprite("Bolt");
-            WeaponActionDefinition action = _fixtures.CreateWeaponAction(
-                WeaponAttackShape.Projectile,
+            SuperpowerActionDefinition action = _fixtures.CreateSuperpowerAction(
+                SuperpowerAttackShape.Projectile,
                 cooldown: 1f,
                 damage: 3f,
                 projectileSprite: sprite,
@@ -135,16 +139,11 @@ namespace BattleForYourSoul.Tests.PlayMode
                 spreadDegrees: 30f,
                 projectileSpeed: 10f,
                 projectileLifetime: 1f);
-            player.Weapon.SetDefinition(_fixtures.CreateWeapon(action));
+            player.Superpower.SetDefinition(_fixtures.CreateSuperpower(action));
 
-            WeaponModifiers modifiers = WeaponModifiers.Default;
-            modifiers.ExtraProjectiles = 2f;
-            modifiers.ProjectileSpeedMultiplier = 1.5f;
-            player.Weapon.SetModifiers(modifiers);
+            player.Superpower.TryUsePrimary();
 
-            player.Weapon.TryUsePrimary();
-
-            Transform poolRoot = player.Weapon.transform.Find("Projectiles");
+            Transform poolRoot = FindPoolRoot(player);
             Assert.That(poolRoot, Is.Not.Null);
             Assert.AreEqual(3, poolRoot.childCount);
 
@@ -168,6 +167,42 @@ namespace BattleForYourSoul.Tests.PlayMode
             }
 
             Assert.That(Vector2.Distance(firstDirection, lastDirection), Is.GreaterThan(0.1f));
+        }
+
+        [UnityTest]
+        public IEnumerator ProjectileAimAssistTurnsTowardAnOffAxisTarget()
+        {
+            EnemyRegistry registry = _fixtures.CreateEnemyRegistry();
+            TestPlayer player = _fixtures.CreatePlayer(
+                withSuperpower: true,
+                enemyMask: 1 << EnemyLayer,
+                enemyRegistry: registry);
+            _fixtures.CreateEnemy("Target", new Vector2(4f, 1.2f), registry, player.GameObject.transform);
+
+            Sprite sprite = _fixtures.CreateSprite("Bolt");
+            SuperpowerActionDefinition action = _fixtures.CreateSuperpowerAction(
+                SuperpowerAttackShape.Projectile,
+                cooldown: 1f,
+                damage: 3f,
+                projectileSprite: sprite,
+                projectilesPerShot: 1,
+                projectileSpeed: 10f,
+                projectileLifetime: 1f);
+            player.Superpower.SetDefinition(_fixtures.CreateSuperpower(action, null, "bow"));
+
+            yield return FaceRight(player);
+
+            player.Superpower.TryUsePrimary();
+
+            Transform poolRoot = FindPoolRoot(player);
+            Assert.That(poolRoot, Is.Not.Null);
+            Assert.AreEqual(1, poolRoot.childCount);
+
+            Vector2 direction = poolRoot.GetChild(0).GetComponent<Rigidbody2D>().linearVelocity.normalized;
+            Assert.That(
+                Vector2.Angle(Vector2.right, direction),
+                Is.InRange(10f, 20f),
+                "Bow-style projectiles share the same launch-time assist.");
         }
 
         [UnityTest]
@@ -241,9 +276,30 @@ namespace BattleForYourSoul.Tests.PlayMode
             Assert.AreSame(vfx, pool.Get());
         }
 
+        /// <summary>The projectile pool is a world-space scene root, not a child of the player.</summary>
+        private static Transform FindPoolRoot(TestPlayer player)
+        {
+            GameObject[] roots = player.Superpower.gameObject.scene.GetRootGameObjects();
+            for (int i = 0; i < roots.Length; i++)
+            {
+                if (roots[i].name == "Projectiles")
+                {
+                    return roots[i].transform;
+                }
+            }
+
+            return null;
+        }
+
         private TestPlayer CreateArmedPlayer()
         {
-            return _fixtures.CreatePlayer(withWeapon: true, enemyMask: 1 << EnemyLayer);
+            return _fixtures.CreatePlayer(withSuperpower: true, enemyMask: 1 << EnemyLayer);
+        }
+
+        private UpgradeDefinition Upgrade(params StatModifier[] modifiers)
+        {
+            return _fixtures.CreateAsset<UpgradeDefinition>(
+                ("modifiers", new List<StatModifier>(modifiers)));
         }
 
         private IEnumerator FaceRight(TestPlayer player)

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using BattleForYourSoul.Combat;
 using BattleForYourSoul.Progression;
@@ -265,6 +266,54 @@ namespace BattleForYourSoul.Player
             }
         }
 
+        /// <summary>Maps one unique-upgrade flag onto the runtime behaviour mask.</summary>
+        private static PowerBehaviorFlags BehaviorFlagsOf(SuperpowerUpgradeBehavior behavior)
+        {
+            PowerBehaviorFlags flags = PowerBehaviorFlags.None;
+            if ((behavior & SuperpowerUpgradeBehavior.Vanishing) != 0) flags |= PowerBehaviorFlags.Vanishing;
+            if ((behavior & SuperpowerUpgradeBehavior.IdleInvisibility) != 0) flags |= PowerBehaviorFlags.IdleInvisibility;
+            if ((behavior & SuperpowerUpgradeBehavior.AmbushPulse) != 0) flags |= PowerBehaviorFlags.AmbushPulse;
+            if ((behavior & SuperpowerUpgradeBehavior.MultiShot) != 0) flags |= PowerBehaviorFlags.MultiShot;
+            if ((behavior & SuperpowerUpgradeBehavior.HyperShot) != 0) flags |= PowerBehaviorFlags.HyperShot;
+            if ((behavior & SuperpowerUpgradeBehavior.MindPierce) != 0) flags |= PowerBehaviorFlags.MindPierce;
+            if ((behavior & SuperpowerUpgradeBehavior.HomingChain) != 0) flags |= PowerBehaviorFlags.HomingChain;
+            if ((behavior & SuperpowerUpgradeBehavior.ParallaxWave) != 0) flags |= PowerBehaviorFlags.ParallaxWave;
+            if ((behavior & SuperpowerUpgradeBehavior.InvisibleShield) != 0) flags |= PowerBehaviorFlags.InvisibleShield;
+            return flags;
+        }
+
+        /// <summary>
+        /// Rebuilds active unique behaviors from the run's taken upgrades. Recomputing here means a
+        /// Samsara superpower swap cannot leave one power's flags on another power.
+        /// </summary>
+        private void CollectBehaviors(out PowerBehaviorFlags flags, out PowerBehaviorDefinition[] profiles)
+        {
+            flags = PowerBehaviorFlags.None;
+            var collected = new List<PowerBehaviorDefinition>(8);
+
+            if (runUpgrades != null && _equipped != null)
+            {
+                IReadOnlyList<UpgradeDefinition> taken = runUpgrades.Taken;
+                for (int i = 0; i < taken.Count; i++)
+                {
+                    UpgradeDefinition upgrade = taken[i];
+                    if (upgrade == null || !upgrade.AppliesTo(_equipped))
+                    {
+                        continue;
+                    }
+
+                    flags |= BehaviorFlagsOf(upgrade.Behavior);
+                    if (upgrade.BehaviorProfile != null)
+                    {
+                        flags |= PowerBehaviorDefinition.FlagFor(upgrade.BehaviorProfile.Kind);
+                        collected.Add(upgrade.BehaviorProfile);
+                    }
+                }
+            }
+
+            profiles = collected.ToArray();
+        }
+
         private void Push()
         {
             if (health != null)
@@ -273,6 +322,8 @@ namespace BattleForYourSoul.Player
                 health.SetMax(_baseMaxHealth + _maxHealthBonus, healDifference: true);
                 ApplyDefense();
             }
+
+            CollectBehaviors(out PowerBehaviorFlags behaviors, out PowerBehaviorDefinition[] behaviorProfiles);
 
             var modifiers = new SuperpowerModifiers
             {
@@ -296,6 +347,8 @@ namespace BattleForYourSoul.Player
                 SuperChargeDuration = _superChargeDuration,
                 Hulk = _hulk,
                 ManOfSteel = _manOfSteel,
+                Behaviors = behaviors,
+                BehaviorProfiles = behaviorProfiles,
                 PrimaryOverride = runUpgrades != null ? runUpgrades.GetPrimaryOverride(_equipped) : null,
                 SpecialOverride = runUpgrades != null ? runUpgrades.GetSpecialOverride(_equipped) : null,
             };

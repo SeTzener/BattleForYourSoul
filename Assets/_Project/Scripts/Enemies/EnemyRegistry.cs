@@ -23,6 +23,24 @@ namespace BattleForYourSoul.Enemies
         /// <summary>Live enemies, for systems that need to touch every body without a scene search.</summary>
         public IReadOnlyList<Enemy> Enemies => _enemies;
 
+        /// <summary>True while the player is hidden from normal enemies by stealth.</summary>
+        public bool TargetHidden { get; private set; }
+
+        /// <summary>Sets stealth suppression and makes normal enemies drop their chase state.</summary>
+        public void SetTargetHidden(bool value)
+        {
+            if (TargetHidden == value)
+            {
+                return;
+            }
+
+            TargetHidden = value;
+            if (value)
+            {
+                ForgetTarget();
+            }
+        }
+
         public void Register(Enemy enemy)
         {
             if (enemy == null || _enemies.Contains(enemy))
@@ -95,6 +113,18 @@ namespace BattleForYourSoul.Enemies
                 {
                     _suppressionCounts[enemyCollider] = count - 1;
                 }
+            }
+        }
+
+        /// <summary>
+        /// Makes every non-boss forget its current target. Stealth uses this so guards stop chasing
+        /// as soon as the player vanishes; bosses deliberately keep their lock.
+        /// </summary>
+        public void ForgetTarget()
+        {
+            for (int i = 0; i < _enemies.Count; i++)
+            {
+                _enemies[i]?.ForgetTarget();
             }
         }
 

@@ -9,6 +9,10 @@ namespace BattleForYourSoul.Superpowers
     public interface ISuperpowerActions
     {
         event Action PrimaryPressed;
+        event Action PrimaryReleased;
         event Action SecondaryPressed;
+
+        /// <summary>True while the primary button is down. Used by Mind Pierce's hold-to-charge.</summary>
+        bool IsPrimaryHeld { get; }
     }
 }
