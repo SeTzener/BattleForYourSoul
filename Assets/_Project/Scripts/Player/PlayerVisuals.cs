@@ -1,5 +1,6 @@
 using UnityEngine;
 using BattleForYourSoul.Combat;
+using BattleForYourSoul.Superpowers;
 
 namespace BattleForYourSoul.Player
 {
@@ -23,6 +24,7 @@ namespace BattleForYourSoul.Player
         [SerializeField] private SpriteRenderer spriteRenderer;
         [SerializeField] private PlayerStats stats;
         [SerializeField] private Health health;
+        [SerializeField] private StealthController stealth;
 
         private Color _baseColor = Color.white;
         private Vector3 _baseScale = Vector3.one;
@@ -69,6 +71,11 @@ namespace BattleForYourSoul.Player
                 health = GetComponent<Health>();
             }
 
+            if (stealth == null)
+            {
+                stealth = GetComponent<StealthController>();
+            }
+
             if (definition != null && definition.Sprite != null && spriteRenderer != null)
             {
                 spriteRenderer.sprite = definition.Sprite;
@@ -103,19 +110,22 @@ namespace BattleForYourSoul.Player
             bool steel = !hulk && stats != null && stats.CurrentModifiers.ManOfSteel;
             float missingHealth = health != null ? 1f - health.Normalized : 0f;
 
-            if (!hulk && !steel)
+            Color color = _baseColor;
+            if (hulk || steel)
             {
-                spriteRenderer.color = _baseColor;
+                float factor = Mathf.Clamp01(missingHealth);
+                spriteRenderer.transform.localScale = _baseScale * (1f + MaxGrowth * factor);
+                color = Color.Lerp(_baseColor, hulk ? HulkTint : SteelTint, factor * MaxTint);
+            }
+            else
+            {
                 spriteRenderer.transform.localScale = _baseScale;
-                return;
             }
 
-            float factor = Mathf.Clamp01(missingHealth);
-            spriteRenderer.transform.localScale = _baseScale * (1f + MaxGrowth * factor);
-            spriteRenderer.color = Color.Lerp(
-                _baseColor,
-                hulk ? HulkTint : SteelTint,
-                factor * MaxTint);
+            // Stealth is presentation only. It must never change gameplay values, so it is applied
+            // last and only to the visual alpha after the Hulk / Man of Steel tint.
+            color.a *= stealth != null ? stealth.AlphaMultiplier : 1f;
+            spriteRenderer.color = color;
         }
     }
 }

@@ -23,7 +23,10 @@ namespace BattleForYourSoul.Superpowers
         private InputAction _secondary;
 
         public event Action PrimaryPressed;
+        public event Action PrimaryReleased;
         public event Action SecondaryPressed;
+
+        public bool IsPrimaryHeld => _primary != null && _primary.IsPressed();
 
         private void Awake()
         {
@@ -62,9 +65,17 @@ namespace BattleForYourSoul.Superpowers
 
         private void Update()
         {
-            if (_primary != null && _primary.WasPressedThisFrame())
+            if (_primary != null)
             {
-                PrimaryPressed?.Invoke();
+                if (_primary.WasPressedThisFrame())
+                {
+                    PrimaryPressed?.Invoke();
+                }
+
+                if (_primary.WasReleasedThisFrame())
+                {
+                    PrimaryReleased?.Invoke();
+                }
             }
 
             if (_secondary != null && _secondary.WasPressedThisFrame())

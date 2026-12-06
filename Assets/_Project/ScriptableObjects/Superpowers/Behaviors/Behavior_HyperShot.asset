@@ -1,0 +1,33 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3c145e5ce6316456e8f5bb3e69191a79, type: 3}
+  m_Name: Behavior_HyperShot
+  m_EditorClassIdentifier: BattleForYourSoul::BattleForYourSoul.Superpowers.PowerBehaviorDefinition
+  id: hyper-shot
+  kind: 4
+  duration: 1
+  chargeDuration: 0.8
+  minMultiplier: 0.5
+  maxMultiplier: 1.5
+  projectileCount: 8
+  spreadDegrees: 360
+  maxHops: 3
+  falloffPerHit: 0.1
+  minDamageMultiplier: 0.5
+  searchRadius: 4
+  standoffDistance: 1.2
+  staggerDuration: 0.2
+  volleyDamageMultiplier: 0.6
+  pierceCount: 1
+  tetherDuration: 0.25
+  rangeBonus: 0
+  radius: 1

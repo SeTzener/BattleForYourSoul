@@ -4,7 +4,7 @@ using UnityEngine;
 using BattleForYourSoul.Combat;
 using BattleForYourSoul.Core;
 using BattleForYourSoul.Progression;
-using BattleForYourSoul.Weapons;
+using BattleForYourSoul.Superpowers;
 
 namespace BattleForYourSoul.Tests.EditMode
 {
@@ -83,9 +83,9 @@ namespace BattleForYourSoul.Tests.EditMode
         }
 
         [Test]
-        public void DefaultWeaponModifiersAreNeutral()
+        public void DefaultSuperpowerModifiersAreNeutral()
         {
-            WeaponModifiers modifiers = WeaponModifiers.Default;
+            SuperpowerModifiers modifiers = SuperpowerModifiers.Default;
 
             Assert.AreEqual(1f, modifiers.DamageMultiplier, 0.0001f);
             Assert.AreEqual(1f, modifiers.FireRateMultiplier, 0.0001f);
@@ -93,21 +93,23 @@ namespace BattleForYourSoul.Tests.EditMode
             Assert.AreEqual(0f, modifiers.DamageFlat, 0.0001f);
             Assert.AreEqual(0f, modifiers.ExtraProjectiles, 0.0001f);
             Assert.AreEqual(0f, modifiers.ImpactRadius, 0.0001f);
+            Assert.AreEqual(PowerBehaviorFlags.None, modifiers.Behaviors);
+            Assert.IsNull(modifiers.BehaviorProfiles);
         }
 
         [Test]
-        public void UpgradeWeaponFilterOnlyAllowsListedWeapons()
+        public void UpgradeSuperpowerFilterOnlyAllowsListedSuperpowers()
         {
-            WeaponDefinition sword = ScriptableObject.CreateInstance<WeaponDefinition>();
-            WeaponDefinition bow = ScriptableObject.CreateInstance<WeaponDefinition>();
+            SuperpowerDefinition sword = ScriptableObject.CreateInstance<SuperpowerDefinition>();
+            SuperpowerDefinition bow = ScriptableObject.CreateInstance<SuperpowerDefinition>();
             UpgradeDefinition upgrade = ScriptableObject.CreateInstance<UpgradeDefinition>();
-            SetField(upgrade, "weaponFilter", new[] { sword });
+            SetField(upgrade, "superpowerFilter", new[] { sword });
 
             Assert.IsTrue(upgrade.AppliesTo(sword));
             Assert.IsFalse(upgrade.AppliesTo(bow));
             Assert.IsFalse(upgrade.AppliesTo(null));
 
-            SetField(upgrade, "weaponFilter", new WeaponDefinition[0]);
+            SetField(upgrade, "superpowerFilter", new SuperpowerDefinition[0]);
             Assert.IsTrue(upgrade.AppliesTo(bow));
             Assert.IsTrue(upgrade.AppliesTo(null));
 
