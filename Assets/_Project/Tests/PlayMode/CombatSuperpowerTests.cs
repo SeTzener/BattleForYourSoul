@@ -4,6 +4,7 @@ using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
 using BattleForYourSoul.Combat;
+using BattleForYourSoul.Enemies;
 using BattleForYourSoul.Infrastructure;
 using BattleForYourSoul.Progression;
 using BattleForYourSoul.Superpowers;
@@ -166,6 +167,42 @@ namespace BattleForYourSoul.Tests.PlayMode
             }
 
             Assert.That(Vector2.Distance(firstDirection, lastDirection), Is.GreaterThan(0.1f));
+        }
+
+        [UnityTest]
+        public IEnumerator ProjectileAimAssistTurnsTowardAnOffAxisTarget()
+        {
+            EnemyRegistry registry = _fixtures.CreateEnemyRegistry();
+            TestPlayer player = _fixtures.CreatePlayer(
+                withSuperpower: true,
+                enemyMask: 1 << EnemyLayer,
+                enemyRegistry: registry);
+            _fixtures.CreateEnemy("Target", new Vector2(4f, 1.2f), registry, player.GameObject.transform);
+
+            Sprite sprite = _fixtures.CreateSprite("Bolt");
+            SuperpowerActionDefinition action = _fixtures.CreateSuperpowerAction(
+                SuperpowerAttackShape.Projectile,
+                cooldown: 1f,
+                damage: 3f,
+                projectileSprite: sprite,
+                projectilesPerShot: 1,
+                projectileSpeed: 10f,
+                projectileLifetime: 1f);
+            player.Superpower.SetDefinition(_fixtures.CreateSuperpower(action, null, "bow"));
+
+            yield return FaceRight(player);
+
+            player.Superpower.TryUsePrimary();
+
+            Transform poolRoot = FindPoolRoot(player);
+            Assert.That(poolRoot, Is.Not.Null);
+            Assert.AreEqual(1, poolRoot.childCount);
+
+            Vector2 direction = poolRoot.GetChild(0).GetComponent<Rigidbody2D>().linearVelocity.normalized;
+            Assert.That(
+                Vector2.Angle(Vector2.right, direction),
+                Is.InRange(10f, 20f),
+                "Bow-style projectiles share the same launch-time assist.");
         }
 
         [UnityTest]

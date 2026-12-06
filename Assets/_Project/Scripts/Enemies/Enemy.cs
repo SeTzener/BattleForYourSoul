@@ -70,6 +70,14 @@ namespace BattleForYourSoul.Enemies
         /// <summary>Body collider, so movement effects can ignore it without searching the scene.</summary>
         public Collider2D BodyCollider => bodyCollider;
 
+        /// <summary>World-space centre of the body, used by launch-time aim assist.</summary>
+        public Vector2 AimPoint => bodyCollider != null
+            ? (Vector2)bodyCollider.bounds.center
+            : (Vector2)transform.position;
+
+        /// <summary>Current planar velocity, used to lead moving targets.</summary>
+        public Vector2 Velocity => _body != null ? _body.linearVelocity : Vector2.zero;
+
         /// <summary>Monster level this enemy was spawned at.</summary>
         public int MonsterLevel => _monsterLevel;
 

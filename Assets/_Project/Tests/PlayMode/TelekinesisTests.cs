@@ -250,7 +250,25 @@ namespace BattleForYourSoul.Tests.PlayMode
         }
 
         [UnityTest]
-        public IEnumerator MindPierceLocksAimWhenChargeStarts()
+        public IEnumerator ThoughtBoltAimAssistHitsAnOffAxisFoe()
+        {
+            TelekinesisRig rig = CreateRig();
+            Enemy foe = CreateEnemy("Foe", new Vector2(4f, 1.2f), rig);
+
+            yield return FaceRight(rig.Player);
+            Physics2D.SyncTransforms();
+
+            rig.Player.Superpower.TryUsePrimary();
+            yield return new WaitForSeconds(0.8f);
+
+            Assert.Less(
+                foe.Health.Current,
+                100f,
+                "A foe inside the assist cone should be hit without manually aiming at it.");
+        }
+
+        [UnityTest]
+        public IEnumerator MindPierceAssistsThenLocksAimWhenChargeStarts()
         {
             PowerBehaviorDefinition pierce = _fixtures.CreateBehavior(
                 PowerBehaviorKind.MindPierce,
@@ -259,13 +277,17 @@ namespace BattleForYourSoul.Tests.PlayMode
                 ("maxMultiplier", 1.5f),
                 ("pierceCount", 3));
             TelekinesisRig rig = CreateRig(4f, CreateUpgrade("mind-pierce", PowerBehaviorKind.MindPierce, pierce));
+            CreateEnemy("Foe", new Vector2(4f, 1.2f), rig);
 
             yield return FaceRight(rig.Player);
+            Physics2D.SyncTransforms();
 
             rig.Player.Superpower.TryUsePrimary();
             LineRenderer preview = PlayModeFixtures.GetField<LineRenderer>(rig.Player.Superpower, "chargePreview");
             Assert.IsNotNull(preview);
             Vector2 lockedDirection = ((Vector2)preview.GetPosition(1) - (Vector2)preview.GetPosition(0)).normalized;
+            Assert.That(Vector2.Angle(Vector2.right, lockedDirection), Is.GreaterThan(5f),
+                "The charged preview should already include launch assist.");
 
             rig.Player.Input.Move = Vector2.up;
             yield return null;

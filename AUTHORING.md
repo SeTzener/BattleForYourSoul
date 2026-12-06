@@ -325,6 +325,13 @@ cooldown, 3 damage, 2.4-unit range, 120° arc, one hit frame). Psi Slash shows a
 a two-palm cast, not a sword slash. Thought Bolt is inherently tethering and never reflects off
 geometry; Bow keeps geometry ricochet. All numbers below are first-pass placeholders.
 
+All player projectiles (Thought Bolt, MultiShot, HyperShot, Mind Pierce and Bow) use launch-time aim
+assist from `Combat/AimAssist.cs`: targets within 8 units and 25° of the current aim are led by their
+velocity, and the final rotation is clamped to 20°. Mind Pierce resolves assist when the charge
+starts, so its existing aim lock is preserved. Assist only changes the launch direction; Homing Chain
+remains the only in-flight steering effect, and Bow ricochet is untouched. Tune the constants in
+`AimAssist` rather than adding scene fields.
+
 Ten profiles are seeded under `Superpowers/Behaviors/`. Edit the asset, not the upgrade or scene:
 
 | Profile | Fields that matter | Effect |

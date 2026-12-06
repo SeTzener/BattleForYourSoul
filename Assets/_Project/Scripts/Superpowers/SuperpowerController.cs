@@ -88,6 +88,7 @@ namespace BattleForYourSoul.Superpowers
 
         private readonly List<Collider2D> _hits = new List<Collider2D>(32);
         private readonly List<Collider2D> _impactHits = new List<Collider2D>(32);
+        private readonly List<AimAssist.Target> _aimTargets = new List<AimAssist.Target>(32);
         private readonly HashSet<IDamageable> _damaged = new HashSet<IDamageable>();
         private readonly HashSet<IDamageable> _persistentHits = new HashSet<IDamageable>();
         private ContactFilter2D _enemyFilter;
@@ -374,7 +375,7 @@ namespace BattleForYourSoul.Superpowers
             _chargedAction = _primaryAction;
             // A charged shot commits to its aim on press. Turning while holding must not silently
             // rotate the preview or the bolt that eventually fires.
-            _chargeDirection = ResolveDirection();
+            _chargeDirection = ResolveFireDirection(_primaryAction);
             ShowChargePreview();
             UpdateChargePreview(pierce, 0f);
         }
@@ -405,7 +406,7 @@ namespace BattleForYourSoul.Superpowers
 
         private void FireAction(SuperpowerActionDefinition action, AttackContext context)
         {
-            FireAction(action, context, ResolveDirection());
+            FireAction(action, context, ResolveFireDirection(action));
         }
 
         /// <summary>
@@ -575,6 +576,40 @@ namespace BattleForYourSoul.Superpowers
             {
                 enemyRegistry.RestoreEnemyCollisions(this, bodyCollider);
             }
+        }
+
+        /// <summary>
+        /// Launch direction for one action. Projectiles get a clamped snap toward the best target
+        /// inside the assist cone; melee actions keep the raw movement facing.
+        /// </summary>
+        private Vector2 ResolveFireDirection(SuperpowerActionDefinition action)
+        {
+            Vector2 aim = ResolveDirection();
+            if (action == null || action.Shape != SuperpowerAttackShape.Projectile || enemyRegistry == null)
+            {
+                return aim;
+            }
+
+            float speed = action.ProjectileSpeed * _modifiers.ProjectileSpeedMultiplier;
+            if (speed <= 0f)
+            {
+                return aim;
+            }
+
+            _aimTargets.Clear();
+            IReadOnlyList<Enemy> enemies = enemyRegistry.Enemies;
+            for (int i = 0; i < enemies.Count; i++)
+            {
+                Enemy enemy = enemies[i];
+                if (enemy == null || enemy.Health == null || !enemy.Health.IsAlive)
+                {
+                    continue;
+                }
+
+                _aimTargets.Add(new AimAssist.Target(enemy.AimPoint, enemy.Velocity));
+            }
+
+            return AimAssist.ResolveDirection(transform.position, aim, speed, _aimTargets);
         }
 
         private Vector2 ResolveDirection()
